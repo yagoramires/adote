@@ -27,7 +27,7 @@ function distribuir() {
     lotes.set(nome, pontos);
   }
 
-  // Só os inícios originais: o da trilha e o guia não podem apagar as rochas ao lado deles.
+  // Mantém as rochas ao lado da guia no começo da trilha.
   const inicios = [INICIOS.vale, INICIOS.praia, INICIOS.mirante];
   const noPasto = (x: number, z: number) =>
     Math.abs(x) < CERCADO.lado + 1.5 && z > CERCADO.fundo - 1.5 && z < CERCADO.frente + 1.5;

@@ -25,7 +25,7 @@ import { Natureza } from "./natureza";
 import { Construcoes } from "./construcoes";
 import { BRUMA, COR_SOL, SOL } from "./atmosfera";
 import { GUIA, INICIOS, PORTAS, RAIO, vagasDoCercado, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
-import { PELAGEM_AVATAR, PELAGENS, hashTexto, materialPelagem, pelagemDe, prepararPelo, type Pelagem } from "./pelagem";
+import { PELAGEM_AVATAR, hashTexto, materialPelagem, pelagemDe, prepararPelo, type Pelagem } from "./pelagem";
 import { proximaAcao, pontoNaClareira, sementeira, type Acao } from "./comportamento";
 
 export type PetNoMapa = { slug: string; perfil?: string; nome: string; especie: "cao" | "gato"; porte: "P" | "M" | "G"; foto: string | null; animal?: AnimalPublico };
@@ -39,7 +39,8 @@ const tempo = { value: 0 };
 // Quaternius Animal Pack Vol.2 refeito por scripts/pets.py: GLB olhando para +X
 // com Idle, Walking e os clipes de comportamento (comportamento.ts).
 const ANIMAIS = { cao: "/modelos/animais/Dog.glb", gato: "/modelos/animais/Cat.glb" };
-for (const url of Object.values(ANIMAIS)) useGLTF.preload(url);
+const MODELO_GUIA = "/modelos/pessoas/Menina.glb";
+for (const url of [...Object.values(ANIMAIS), MODELO_GUIA]) useGLTF.preload(url);
 const FOCINHO_ROSA = new THREE.MeshStandardMaterial({ color: "#e8a3ae", roughness: 0.7 });
 
 // Comportamentos tocam uma vez e param na última pose; Idle e as marchas repetem.
@@ -318,12 +319,20 @@ function Avatar({ inicio, especie, pets, alvoRef, joystick, pressao, fixos, orbi
       for (const e of ["x", "y", "z"] as const) v[e] = amortecer(v[e], fonte[e], TAXAS[i], dt);
       fonte = v;
     });
+    // No celular, enquadre também a guia na chegada. Ao sair da trilha,
+    // o centro volta gradualmente para o companheiro.
+    const centro = mira.copy(fonte);
+    const estreita = 1 - THREE.MathUtils.smoothstep(size.width / size.height, 0.48, 0.85);
+    const [xTrilha, zTrilha] = INICIOS.trilha;
+    const naTrilha = 1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - xTrilha, p.z - zTrilha), 0, 3);
+    centro.x += (GUIA.x - xTrilha) * 0.4 * estreita * naTrilha * Math.min(1, zoom);
     // Em telas estreitas, limite a defasagem lateral para o avatar continuar no quadro.
     const margem = 1.5 * size.width / size.height;
     const [lx, lz] = girar(1, 0, o);
-    const lateral = (fonte.x - p.x) * lx + (fonte.z - p.z) * lz;
+    const lateral = (centro.x - p.x) * lx + (centro.z - p.z) * lz;
     const excesso = lateral - THREE.MathUtils.clamp(lateral, -margem, margem);
-    const centro = mira.set(fonte.x - lx * excesso, fonte.y, fonte.z - lz * excesso);
+    centro.x -= lx * excesso;
+    centro.z -= lz * excesso;
     // Enquadre a fachada na chegada, inclusive no celular. Ao sair do
     // portão, a câmera volta gradualmente à distância normal do passeio.
     const chegada = 1 - THREE.MathUtils.smoothstep(Math.hypot(centro.x, centro.z - INICIOS.vale[1]), 0, 5);
@@ -418,22 +427,51 @@ export type MundoProps = {
   boasVindas?: boolean;
 };
 
+const NOME_GUIA = "Júlia";
 const FALAS = [
-  "Oi! Eu sou o Tobias, o guardião deste quintal. Que bom que você chegou!",
+  `Oi! Eu sou a ${NOME_GUIA}, a guia deste quintal. Que bom que você chegou!`,
   "Todos os bichinhos que você vai encontrar por aqui estão esperando por um lar de verdade.",
   "Chegue pertinho de um pet e toque no card dele para conhecer a história. Se o coração apertar, é só pedir para adotar!",
   "As portas das casas, os galinheiros e o catavento também levam a lugares especiais: lar temporário, doações e finais felizes. Boa exploração!",
 ] as const;
 
-// O guia sentado ao lado das rochas, no começo da trilha. Tocar nele repete a conversa.
+// A guia recebe o visitante no começo da trilha. Tocar nela repete a conversa.
 function Guia({ falando, falar }: { falando: boolean; falar: () => void }) {
+  const { scene, animations } = useGLTF(MODELO_GUIA);
+  const modelo = useMemo(() => {
+    const copia = cloneSkeleton(scene);
+    // O GLB traz os dois figurinos no mesmo esqueleto. Aqui ela usa o vestido.
+    copia.getObjectByName("Short")!.visible = false;
+    copia.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = true;
+    });
+    return copia;
+  }, [scene]);
+  const { actions, mixer } = useAnimations(animations, modelo);
+  useEffect(() => {
+    const idle = actions.Idle!, aceno = actions.Wave!;
+    idle.play();
+    const voltar = (e: { action: THREE.AnimationAction }) => {
+      if (e.action === aceno) idle.reset().play().crossFadeFrom(aceno, TRANSICAO, false);
+    };
+    mixer.addEventListener("finished", voltar);
+    return () => mixer.removeEventListener("finished", voltar);
+  }, [actions, mixer]);
+  useEffect(() => {
+    const aceno = actions.Wave!;
+    if (!falando || aceno.isRunning()) return;
+    actions.Idle!.fadeOut(TRANSICAO);
+    tocar(aceno, true, 1);
+  }, [actions, falando]);
+
   return (
-    <group position={[GUIA.x, piso(GUIA.x, GUIA.z), GUIA.z]} rotation-y={GUIA.giro}
+    <group position={[GUIA.x, piso(GUIA.x, GUIA.z), GUIA.z]} quaternion={orientarNoPiso(GUIA.x, GUIA.z, 0.22, GUIA.giro)}
       onClick={(e) => { e.stopPropagation(); falar(); }}>
-      <Animal terreno especie="cao" porte="G" pelagem={PELAGENS.cao[4]} acao="Idle" velocidade={1} />
+      {/* O quadril já gira cerca de 30° no GLB. Compense para o aceno ficar de frente para a trilha. */}
+      <primitive object={modelo} rotation-y={-Math.PI / 6} />
       {!falando && (
-        <Html position={[0, 1.05, 0]} center zIndexRange={[10, 0]}>
-          <button type="button" onClick={falar} aria-label="Conversar com o Tobias"
+        <Html position={[0, 1.96, 0]} center zIndexRange={[10, 0]}>
+          <button type="button" onClick={falar} aria-label={`Conversar com a ${NOME_GUIA}`}
             className="animate-bounce rounded-full border-[3px] border-folha-escura bg-white px-2.5 py-0.5 font-heading text-lg leading-none text-folha-escura shadow-md focus-visible:ring-3 focus-visible:ring-caramelo focus-visible:outline-none">
             …
           </button>
@@ -455,7 +493,7 @@ function Pronto({ aoPronto }: { aoPronto?: () => void }) {
 }
 
 export default function Mundo({ pets, especie = "cao", vista = "trilha", aoProgresso, aoPronto, trocarEspecie, boasVindas }: MundoProps) {
-  // A conversa abre sozinha na chegada; depois, só tocando no guia.
+  // A conversa abre sozinha na chegada; depois, só tocando na guia.
   const [conversa, setConversa] = useState({ aberta: true, vez: 0 });
   const falando = !!boasVindas && conversa.aberta;
   // Assina a store direto: o progresso não re-renderiza a cena a cada arquivo.
@@ -535,7 +573,7 @@ export default function Mundo({ pets, especie = "cao", vista = "trilha", aoProgr
         Toque no chão para andar, num pet para conhecê-lo ou arraste para girar<span className="hidden sm:inline"> · role para aproximar · WASD ou setas</span>
       </p>
     </div>
-    {falando && <Dialogo key={conversa.vez} nome="Tobias" falas={FALAS} aoFechar={() => setConversa((c) => ({ ...c, aberta: false }))} />}
+    {falando && <Dialogo key={conversa.vez} nome={NOME_GUIA} falas={FALAS} aoFechar={() => setConversa((c) => ({ ...c, aberta: false }))} />}
     {trocarEspecie && !falando && (
       // Só em telas de toque, acima da dica do rodapé.
       <Joystick aoMover={(x, y) => (joystick.current = { x, y })} className={cn(hud, "fixed bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.5rem)] left-5 z-10 hidden pointer-coarse:block")} />

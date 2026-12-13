@@ -46,3 +46,6 @@ next-env.d.ts
 # artefatos do app (prints, exports) — não são código
 /.those-guys/
 !.env.example
+
+# Blender (scripts Python)
+/scripts/__pycache__/

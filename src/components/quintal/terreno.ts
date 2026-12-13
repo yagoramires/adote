@@ -14,13 +14,13 @@ export const CASAS = {
 
 export const INICIOS = {
   vale: [0, 4],
-  // Começo da trilha principal, ao lado do guia que recebe o visitante.
+  // Começo da trilha principal, ao lado da guia que recebe o visitante.
   trilha: [0.7, 17.6],
   praia: [4 * ESCALA_ILHA, -41 * ESCALA_ILHA],
   mirante: [-26 * ESCALA_ILHA, -36.3 * ESCALA_ILHA],
 } as const;
 
-// O guia fica entre as duas rochas e a trilha, virado para quem chega.
+// A guia fica entre as duas rochas e a trilha, virada para quem chega.
 export const GUIA = { x: -1.25, z: 16.1, giro: Math.atan2(0.7 + 1.25, 17.6 - 16.1) };
 
 const xMoinho = 21 * ESCALA_ILHA, zMoinho = -34 * ESCALA_ILHA;
