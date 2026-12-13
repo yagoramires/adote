@@ -576,7 +576,7 @@ export default function Mundo({ pets, especie = "cao", vista = "trilha", aoProgr
     {falando && <Dialogo key={conversa.vez} nome={NOME_GUIA} falas={FALAS} aoFechar={() => setConversa((c) => ({ ...c, aberta: false }))} />}
     {trocarEspecie && !falando && (
       // Só em telas de toque, acima da dica do rodapé.
-      <Joystick aoMover={(x, y) => (joystick.current = { x, y })} className={cn(hud, "fixed bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.5rem)] left-5 z-10 hidden pointer-coarse:block")} />
+      <Joystick aoMover={(x, y) => (joystick.current = { x, y })} className={cn(hud, "fixed bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.5rem)] right-5 z-10 hidden pointer-coarse:block")} />
     )}
     {/* HUD fora do contêiner que gira a câmera: clicar nele não arrasta a cena. Só depois da escolha do companheiro. */}
     {trocarEspecie && (
