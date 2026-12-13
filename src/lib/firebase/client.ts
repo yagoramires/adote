@@ -6,7 +6,8 @@ import { getStorage } from "firebase/storage";
 const app = getApps().length
   ? getApp()
   : initializeApp({
-      apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+      // Sem config (ex.: deploy de teste com fixture) o build não quebra; só o login do painel falha
+      apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "sem-config",
       authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
       projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
       storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,

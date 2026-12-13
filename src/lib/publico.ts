@@ -11,9 +11,10 @@ export type AnimalPublico = Omit<Animal, "responsavelEmail" | "larId" | "contato
 
 export const TAG_PUBLICO = "publico";
 
-/** Em desenvolvimento sem chave de serviço, as páginas públicas usam a fixture (src/lib/fixtures.ts). */
+/** Usa a fixture (src/lib/fixtures.ts): forçada com ADOTE_FIXTURE=1 (ex.: deploy de teste) ou em dev sem chave de serviço. */
 export const usandoFixture = () =>
-  process.env.NODE_ENV === "development" && !process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
+  process.env.ADOTE_FIXTURE === "1" ||
+  (process.env.NODE_ENV === "development" && !process.env.FIREBASE_SERVICE_ACCOUNT_BASE64);
 
 type Contexto = { lares: Map<string, Lar>; admins: Map<string, { whatsapp?: string }>; config: Config };
 
