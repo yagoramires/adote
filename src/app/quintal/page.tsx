@@ -1,4 +1,3 @@
-import type { Viewport } from "next";
 import { Suspense } from "react";
 import type { PetNoMapa } from "@/components/quintal/mundo";
 import { Quintal } from "@/components/quintal/quintal";
@@ -16,9 +15,6 @@ async function PetsNoQuintal() {
   }));
   return <Quintal pets={pets} />;
 }
-
-// O quintal desenha atrás das barras translúcidas do Safari no iPhone.
-export const viewport: Viewport = { viewportFit: "cover" };
 
 export default function QuintalPage() {
   return (

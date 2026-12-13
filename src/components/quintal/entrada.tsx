@@ -43,7 +43,7 @@ export function Entrada({
       aria-hidden={!aberta}
       className={cn(
         // O fundo vai até atrás das barras e o cartão fica centrado na área visível.
-        "absolute inset-0 z-10 flex items-center justify-center overflow-hidden bg-[#8fcdf0] px-4 pb-[calc(100lvh-100dvh)]",
+        "absolute inset-0 z-10 flex items-center justify-center overflow-hidden bg-[#8fcdf0] px-4",
         "transition-[opacity,visibility] duration-500 motion-reduce:transition-none",
         !aberta && "invisible opacity-0",
       )}

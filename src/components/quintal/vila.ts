@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
-import { CASAS, CELEIRO, CERCADO, GALINHEIROS, MOINHO, piso } from "./terreno.ts";
+import { CASAS, CELEIRO, CERCADO, GALINHEIROS, GUIA, MOINHO, piso } from "./terreno.ts";
 
 // Medieval Village MegaKit e Farm Buildings (Quaternius), tudo em metros.
 // As peças da vila já vêm em escala real: grid de 2 m, andar de 3,12 m e
@@ -274,6 +274,8 @@ for (const nome of ["Prop_Wagon", "Balcony_Simple_Straight"]) {
     CLAREIRAS.push({ x: m[12], z: m[14], raio: nome === "Prop_Wagon" ? 3.5 : 1.6 });
   }
 }
+
+OBSTACULOS.push({ x: GUIA.x, z: GUIA.z, raio: 0.5 });
 
 export const LIVRE_DE_CONSTRUCOES = (x: number, z: number, folga = 0) =>
   CLAREIRAS.every((a) => (a.x - x) ** 2 + (a.z - z) ** 2 > (a.raio + folga) ** 2);
