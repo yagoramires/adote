@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { AnimationMixer, Box3, Vector3 } from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ARVORES, GRAMAS, LOTES } from "./distribuicao.ts";
 import { ALTURA_OMBROS, medidasPet } from "./escala.ts";
 import { VAGAS, andavel, piso, pontoDeEncontro } from "./terreno.ts";
@@ -15,11 +15,12 @@ test("a escala progride por porte e respeita a altura de cada espécie", () => {
   assert.ok(ALTURA_OMBROS.gato.G < ALTURA_OMBROS.cao.M);
 });
 
-test("mesmo com a cauda levantada, o gato G é menor que o cão M nos dois clipes", () => {
-  function medir(especie: "cao" | "gato", porte: "G" | "M") {
+test("mesmo com a cauda levantada, o gato G é menor que o cão M nos dois clipes", async () => {
+  async function medir(especie: "cao" | "gato", porte: "G" | "M") {
     const nome = especie === "cao" ? "Dog" : "Cat";
-    const dados = readFileSync(`public/modelos/animais/${nome}.fbx`);
-    const modelo = new FBXLoader().parse(dados.buffer, "");
+    const dados = readFileSync(`public/modelos/animais/${nome}.glb`);
+    const gltf = await new GLTFLoader().parseAsync(dados.buffer.slice(dados.byteOffset, dados.byteOffset + dados.byteLength), "");
+    const modelo = gltf.scene;
     const { escala, y } = medidasPet(especie, porte);
     modelo.scale.setScalar(escala);
     modelo.position.y = y;
@@ -27,7 +28,7 @@ test("mesmo com a cauda levantada, o gato G é menor que o cão M nos dois clipe
     const menor = new Vector3(Infinity, Infinity, Infinity);
     const maior = new Vector3();
     for (const nomeClipe of ["Idle", "Walking"]) {
-      const clipe = modelo.animations.find(a => a.name.endsWith(`|${nomeClipe}`));
+      const clipe = gltf.animations.find(a => a.name === nomeClipe);
       assert.ok(clipe);
       mixer.stopAllAction();
       mixer.clipAction(clipe).play();
@@ -44,8 +45,8 @@ test("mesmo com a cauda levantada, o gato G é menor que o cão M nos dois clipe
     return { menor, maior };
   }
 
-  const gato = medir("gato", "G").maior;
-  const cao = medir("cao", "M").menor;
+  const gato = (await medir("gato", "G")).maior;
+  const cao = (await medir("cao", "M")).menor;
   assert.ok(gato.x < cao.x && gato.y < cao.y && gato.z < cao.z);
   assert.ok(gato.y < 0.47 && cao.y > 0.6 && cao.y < 0.7);
 });
