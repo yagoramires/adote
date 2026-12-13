@@ -11,6 +11,7 @@ import { db } from "@/lib/firebase/client";
 import { normalizarWhatsapp } from "@/lib/medidas";
 import { CONFIG_VAZIA, type Config } from "@/lib/tipos";
 import { avisarSite } from "../contexto";
+import { DadosTeste } from "./dados-teste";
 
 const REF = () => doc(db, "config", "site");
 
@@ -73,6 +74,8 @@ export default function ConfigPage() {
       <Button size="lg" className="mt-10" onClick={salvar}>
         Salvar configurações
       </Button>
+
+      {process.env.NODE_ENV === "development" && <DadosTeste />}
     </section>
   );
 }
