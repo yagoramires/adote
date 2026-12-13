@@ -14,6 +14,8 @@ npm run dev   # http://localhost:3000 — painel em /admin
 1. Console do Firebase → Configurações do projeto → Contas de serviço → **Gerar nova chave privada**.
 2. `base64 -i caminho/da-chave.json | tr -d '\n'` e cole o resultado na variável. Guarde o JSON fora do repositório.
 
+Opcionais: `GMAIL_USER` e `GMAIL_APP_PASSWORD` (Gmail do projeto com [senha de app](https://myaccount.google.com/apppasswords)) para os e-mails de aviso — sem elas os formulários funcionam e o aviso só vai para o log — e `NEXT_PUBLIC_SITE_URL` para os links dos e-mails.
+
 ## Admins
 
 A whitelist é a coleção `admins` do Firestore (id = e-mail em minúsculas). Para cadastrar um admin sem passar pelo painel:
@@ -25,5 +27,7 @@ npm run seed-admin -- email@exemplo.com
 ## Regras de segurança
 
 ```bash
-npx firebase-tools deploy --only firestore:rules   # storage:rules depois que o Storage existir (plano Blaze)
+npx firebase-tools deploy --only firestore:rules
+# Exigem plano Blaze: regras do Storage e a expiração automática (TTL) de interessados/voluntários
+npx firebase-tools deploy --only storage,firestore:indexes
 ```

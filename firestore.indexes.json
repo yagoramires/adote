@@ -1,0 +1,8 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "interessados", "fieldPath": "expiraEm", "ttl": true, "indexes": [] },
+    { "collectionGroup": "voluntarios", "fieldPath": "expiraEm", "ttl": true, "indexes": [] },
+    { "collectionGroup": "limites", "fieldPath": "expiraEm", "ttl": true, "indexes": [] }
+  ]
+}
