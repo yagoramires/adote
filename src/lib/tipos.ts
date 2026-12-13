@@ -53,18 +53,6 @@ export const STATUS: Record<Status, string> = {
   em_conversa: "Em conversa",
   adotado: "Adotado",
 };
-export const PELAGENS = [
-  "Preto",
-  "Branco",
-  "Caramelo",
-  "Cinza",
-  "Marrom",
-  "Tigrado",
-  "Frajola",
-  "Tricolor",
-  "Malhado",
-  "Rajado",
-] as const;
 export const RACAS_SUGERIDAS: Record<Especie, string[]> = {
   cao: ["SRD", "Poodle", "Pinscher", "Shih-tzu", "Labrador", "Pit Bull", "Beagle", "Dachshund", "Border Collie"],
   gato: ["SRD", "Siamês", "Persa", "Angorá", "Maine Coon", "Bengal"],

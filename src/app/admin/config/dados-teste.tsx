@@ -26,10 +26,10 @@ export function DadosTeste() {
       });
 
       const ids: Record<string, string> = {};
-      ANIMAIS_EXEMPLO.forEach((m, n) => {
+      ANIMAIS_EXEMPLO.forEach((m) => {
         const ref = doc(collection(db, "animais"));
         ids[m.nome] = ref.id;
-        const a = animalDeExemplo(m, n, larIds, user.email!.toLowerCase());
+        const a = animalDeExemplo(m, larIds, user.email!.toLowerCase());
         a.slug = `${a.slug}-teste`;
         lote.set(ref, { ...a, teste: true });
         lote.set(doc(db, "slugs", a.slug), { animalId: ref.id, teste: true });

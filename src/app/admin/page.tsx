@@ -11,8 +11,8 @@ import { useColecao } from "./contexto";
 
 const COR_STATUS: Record<Status, string> = {
   pausado: "bg-muted text-muted-foreground",
-  disponivel: "bg-menta text-folha-escura",
-  em_conversa: "bg-ceu text-tinta",
+  disponivel: "bg-areia text-[#7a3d0e]",
+  em_conversa: "bg-papel text-tinta",
   adotado: "bg-caramelo text-tinta",
 };
 
@@ -28,7 +28,7 @@ export default function AnimaisPage() {
   return (
     <section>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-5xl">Animais</h1>
+        <h1 className="text-5xl tracking-tight">Animais</h1>
         <Link href="/admin/animais/novo" className={buttonVariants()}>
           <Plus weight="bold" data-icon="inline-start" />
           Cadastrar animal
@@ -68,9 +68,9 @@ export default function AnimaisPage() {
             <li key={a.id}>
               <Link
                 href={`/admin/animais/${a.id}`}
-                className="group block rounded-2xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="group block overflow-hidden rounded-md border border-border bg-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
-                <div className="relative aspect-square overflow-hidden rounded-2xl bg-menta">
+                <div className="relative aspect-square overflow-hidden bg-areia">
                   {a.fotos[0] ? (
                     // eslint-disable-next-line @next/next/no-img-element -- foto já comprimida no upload
                     <img src={a.fotos[0].url} alt="" className="size-full object-cover" />
@@ -83,10 +83,15 @@ export default function AnimaisPage() {
                     {STATUS[a.status]}
                   </span>
                 </div>
-                <p className="mt-2 font-heading text-xl text-folha-escura group-hover:underline">{a.nome}</p>
-                <p className="text-sm text-muted-foreground">
-                  {IDADES[a.idade]}, {lar ? `com ${lar.nome}` : "sem lar"}
-                </p>
+                <div className="flex items-end justify-between gap-2 px-3 pt-2 pb-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-heading text-xl tracking-tight">{a.nome}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {IDADES[a.idade]}, {lar ? `com ${lar.nome}` : "sem lar"}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold text-caramelo-escuro group-hover:underline">Editar</span>
+                </div>
               </Link>
             </li>
           );

@@ -25,10 +25,32 @@ function limpar(texto: string, max: number) {
     .trim();
 }
 
+function cpfValido(d: string) {
+  if (/^(\d)\1{10}$/.test(d)) return false;
+  const dv = (n: number) => {
+    let soma = 0;
+    for (let i = 0; i < n; i++) soma += Number(d[i]) * (n + 1 - i);
+    return ((soma * 10) % 11) % 10;
+  };
+  return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
+}
+
+/** Chave no formato do DICT: celular "+55DDDNÚMERO", CPF/CNPJ só dígitos; e-mail e chave aleatória como vieram. */
+export function chavePix(chave: string) {
+  const c = chave.trim();
+  if (c.includes("@") || /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c)) return c;
+  const d = c.replace(/\D/g, "");
+  if (c.startsWith("+")) return `+${d}`;
+  if (d.length === 13 && d.startsWith("55")) return `+${d}`;
+  // 11 dígitos pode ser CPF ou celular: parênteses/espaço ou CPF inválido indicam celular
+  if (d.length === 10 || (d.length === 11 && (/[()\s]/.test(c) || !cpfValido(d)))) return `+55${d}`;
+  return d.length === 11 || d.length === 14 ? d : c;
+}
+
 export function pixCopiaECola({ chave, nome, cidade }: { chave: string; nome: string; cidade: string }) {
   const corpo =
     campo("00", "01") +
-    campo("26", campo("00", "br.gov.bcb.pix") + campo("01", chave.trim())) +
+    campo("26", campo("00", "br.gov.bcb.pix") + campo("01", chavePix(chave))) +
     campo("52", "0000") +
     campo("53", "986") +
     campo("58", "BR") +

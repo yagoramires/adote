@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,7 +38,13 @@ export function FormVoluntario() {
     );
 
   return (
-    <form action={acao} className="relative space-y-6">
+    <form
+      // Com `action`, o React limpa o formulário mesmo quando o servidor devolve erro; assim o que foi digitado fica
+      onSubmit={(e) => {
+        e.preventDefault();
+        const dados = new FormData(e.currentTarget);
+        startTransition(() => acao(dados));
+      }} className="relative space-y-6">
       <Armadilha />
       <Campo id="nome" rotulo="Seu nome" autoComplete="name" required />
       <div className="grid gap-4 sm:grid-cols-2">

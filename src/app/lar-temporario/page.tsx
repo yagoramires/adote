@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Horizonte } from "@/components/horizonte";
+import { Rodape } from "@/components/publico/rodape";
 import { Cabecalho } from "@/components/publico/cabecalho";
 import { FormVoluntario } from "@/components/publico/form-voluntario";
 import { configPublica } from "@/lib/publico";
@@ -23,7 +23,7 @@ export default async function LarTemporario() {
           <FormVoluntario />
         </section>
       </div>
-      <Horizonte bicho="gato" />
+      <Rodape />
     </main>
   );
 }

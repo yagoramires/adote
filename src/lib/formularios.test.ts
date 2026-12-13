@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { crc16, pixCopiaECola } from "./pix.ts";
+import { chavePix, crc16, pixCopiaECola } from "./pix.ts";
 import { eRobo, validarInteresse, validarVoluntario } from "./validacao.ts";
 
 const form = (campos: Record<string, string | string[]>) => {
@@ -19,6 +19,18 @@ test("pix copia e cola tem estrutura EMV e CRC no fim", () => {
   assert.ok(p.includes("0014br.gov.bcb.pix0115ana@exemplo.com"));
   assert.ok(p.includes("5909ANA LUCIA") && p.includes("6009SAO PAULO"));
   assert.equal(p.slice(-4), crc16(p.slice(0, -4)));
+});
+
+test("chave pix vai no formato do DICT: celular com +55, CPF/CNPJ só dígitos", () => {
+  assert.equal(chavePix("(11) 91234-5678"), "+5511912345678");
+  assert.equal(chavePix("11912345678"), "+5511912345678");
+  assert.equal(chavePix("+55 11 91234-5678"), "+5511912345678");
+  assert.equal(chavePix("529.982.247-25"), "52998224725");
+  assert.equal(chavePix("52998224725"), "52998224725");
+  assert.equal(chavePix("12.345.678/0001-95"), "12345678000195");
+  assert.equal(chavePix(" ana@exemplo.com "), "ana@exemplo.com");
+  assert.equal(chavePix("123e4567-e12b-12d1-a456-426655440000"), "123e4567-e12b-12d1-a456-426655440000");
+  assert.ok(pixCopiaECola({ chave: "(11) 91234-5678", nome: "Ana", cidade: "SP" }).includes("0114+5511912345678"));
 });
 
 const interesseOk = { nome: "Ana", cidade: "SP", bairro: "Centro", whatsapp: "(11) 91234-5678", aceite: "on" };

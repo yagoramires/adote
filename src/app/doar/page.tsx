@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import QRCode from "qrcode";
-import { Horizonte } from "@/components/horizonte";
+import { Rodape } from "@/components/publico/rodape";
 import { Cabecalho } from "@/components/publico/cabecalho";
 import { CopiarPix } from "@/components/publico/copiar-pix";
 import { configPublica } from "@/lib/publico";
@@ -14,7 +14,7 @@ const TEXTO_PADRAO =
 export default async function Doar() {
   const { pixChave, pixNome, pixCidade, textoDoar } = await configPublica();
   const codigo = pixChave ? pixCopiaECola({ chave: pixChave, nome: pixNome, cidade: pixCidade }) : "";
-  const qr = codigo ? await QRCode.toString(codigo, { type: "svg", margin: 0, color: { dark: "#1f4d38", light: "#00000000" } }) : "";
+  const qr = codigo ? await QRCode.toString(codigo, { type: "svg", margin: 0, color: { dark: "#1e1a16", light: "#00000000" } }) : "";
 
   return (
     <main className="flex flex-1 flex-col">
@@ -43,7 +43,7 @@ export default async function Doar() {
           <p className="text-muted-foreground">A chave Pix ainda não foi cadastrada. Volte em breve.</p>
         )}
       </div>
-      <Horizonte />
+      <Rodape />
     </main>
   );
 }

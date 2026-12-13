@@ -1,7 +1,7 @@
 "use client";
 
 import { HandHeart } from "@phosphor-icons/react";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,7 +29,13 @@ export function FormInteresse({ slug, nome }: { slug: string; nome: string }) {
     );
 
   return (
-    <form action={acao} className="relative mt-6 space-y-4 rounded-2xl bg-capim p-5 ring-1 ring-border">
+    <form
+      // Com `action`, o React limpa o formulário mesmo quando o servidor devolve erro; assim o que foi digitado fica
+      onSubmit={(e) => {
+        e.preventDefault();
+        const dados = new FormData(e.currentTarget);
+        startTransition(() => acao(dados));
+      }} className="relative mt-6 space-y-4 rounded-2xl bg-capim p-5 ring-1 ring-border">
       <h2 className="text-2xl">Quero adotar {nome}</h2>
       <input type="hidden" name="slug" value={slug} />
       <Armadilha />

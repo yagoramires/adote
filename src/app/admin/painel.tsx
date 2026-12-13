@@ -7,7 +7,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Horizonte } from "@/components/horizonte";
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { auth, db } from "@/lib/firebase/client";
 import { normalizarWhatsapp } from "@/lib/medidas";
 import { cn } from "@/lib/utils";
-import { AdminContexto, useColecao, type Perfil } from "./contexto";
+import { AdminContexto, avisarSite, useColecao, type Perfil } from "./contexto";
 
 type Estado =
   | { fase: "carregando" }
@@ -58,7 +57,7 @@ export function Painel({ children }: { children: React.ReactNode }) {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-8 gap-y-3 px-6 pt-8">
+      <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-8 gap-y-3 border-b-[1.5px] border-foreground px-6 pt-8 pb-4">
         <Marca />
         {pronto && (
           <Suspense>
@@ -107,8 +106,6 @@ export function Painel({ children }: { children: React.ReactNode }) {
           </AdminContexto.Provider>
         )}
       </div>
-
-      <Horizonte bicho={pronto ? "gato" : "cachorro"} />
     </main>
   );
 }
@@ -120,6 +117,7 @@ function CompletarPerfil({ email }: { email: string }) {
     if (!nome) return void toast.error("Escreva seu nome.");
     if (!whatsapp) return void toast.error("Coloque o WhatsApp com DDD, por exemplo 11 91234-5678.");
     await updateDoc(doc(db, "admins", email.toLowerCase()), { nome, whatsapp });
+    avisarSite();
     toast.success("Perfil salvo.");
   }
   return (
