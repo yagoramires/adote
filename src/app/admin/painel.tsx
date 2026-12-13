@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { auth, db } from "@/lib/firebase/client";
 import { normalizarWhatsapp } from "@/lib/medidas";
 import { cn } from "@/lib/utils";
-import { AdminContexto, useColecao, type Perfil } from "./contexto";
+import { AdminContexto, avisarSite, useColecao, type Perfil } from "./contexto";
 
 type Estado =
   | { fase: "carregando" }
@@ -117,6 +117,7 @@ function CompletarPerfil({ email }: { email: string }) {
     if (!nome) return void toast.error("Escreva seu nome.");
     if (!whatsapp) return void toast.error("Coloque o WhatsApp com DDD, por exemplo 11 91234-5678.");
     await updateDoc(doc(db, "admins", email.toLowerCase()), { nome, whatsapp });
+    avisarSite();
     toast.success("Perfil salvo.");
   }
   return (

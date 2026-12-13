@@ -14,12 +14,15 @@ export async function removerAdmin(idToken: string, email: string): Promise<{ er
   }
   const db = adminDb();
   // Next esconde a mensagem de erros lançados em produção, então devolvemos o erro como valor
-  return db.runTransaction(async (tx) => {
+  const r = await db.runTransaction<{ erro?: string }>(async (tx) => {
     const todos = await tx.get(db.collection("admins"));
     if (todos.size <= 1) return { erro: "Não é possível remover o último admin" };
     tx.delete(db.doc(`admins/${email.toLowerCase()}`));
     return {};
   });
+  // O WhatsApp de quem saiu não pode seguir no site como contato dos animais dele
+  if (!r.erro) updateTag(TAG_PUBLICO);
+  return r;
 }
 
 /** Depois de editar animais ou lares no painel: o site público passa a mostrar a mudança na hora. */

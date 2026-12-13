@@ -36,6 +36,8 @@ export function useOrbita() {
     }
     return {
       onPointerDown: (e: PointerEvent) => {
+        // Ponteiro primário = nada mais apertado; limpa quem soltou fora do quintal (senão o próximo clique é engolido)
+        if (e.isPrimary) dedos.current.clear();
         if (dedos.current.size === 0) gesto.current = { percorrido: 0, ativo: false };
         dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (dedos.current.size > 1) gesto.current.ativo = true;

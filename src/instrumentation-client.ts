@@ -6,5 +6,8 @@ initBotId({
     { path: "/", method: "POST" },
     { path: "/animal/*", method: "POST" },
     { path: "/lar-temporario", method: "POST" },
+    // O cartão do pet no quintal 3D também tem o formulário de interesse
+    { path: "/quintal", method: "POST" },
+    { path: "/quintal/*", method: "POST" },
   ],
 });
