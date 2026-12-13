@@ -6,8 +6,8 @@ export type Especie = "cao" | "gato";
 
 // Retratos e fundo renderizados do próprio vale (fundo transparente nos retratos).
 const OPCOES = [
-  { especie: "cao", nome: "Cachorro", foto: "/ambiente/avatar-cao.webp" },
-  { especie: "gato", nome: "Gato", foto: "/ambiente/avatar-gato.webp" },
+  { especie: "cao", nome: "Cachorro", foto: "/ambiente/retrato-cao.webp" },
+  { especie: "gato", nome: "Gato", foto: "/ambiente/retrato-gato.webp" },
 ] as const;
 
 // Tela de entrada renderizada no servidor: aparece no primeiro quadro, antes

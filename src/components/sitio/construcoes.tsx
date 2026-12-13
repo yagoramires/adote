@@ -1,4 +1,5 @@
-import { useFBX, useGLTF } from "@react-three/drei";
+import { useFBX, useGLTF, useTexture } from "@react-three/drei";
+import { TEXTURAS, TIPOS_MOINHO, prepararTexturas, texturizar } from "./textura";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -79,8 +80,11 @@ function Vila({ pressao }: { pressao: Pressao }) {
   ));
 }
 
+const TELHADO = new THREE.Color("#86705f");
+
 function Edificio({ nome, x, y, z, giro, escala, pressao }: Construcao & { pressao: Pressao }) {
   const fbx = useFBX(urlFazenda(nome));
+  const texturas = useTexture(Object.values(TEXTURAS));
   const raiz = useRef<THREE.Group>(null);
   const copia = useMemo(() => {
     const c = fbx.clone(true);
@@ -89,6 +93,13 @@ function Edificio({ nome, x, y, z, giro, escala, pressao }: Construcao & { press
     // Os materiais do FBX são só cores, mas vêm em centenas de grupos de
     // faces. Gravar a cor em cada vértice deixa uma chamada por malha.
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+    const moinho = nome === "TowerWindmill";
+    if (moinho) {
+      prepararTexturas(texturas);
+      // A malha guarda posições em ~1,14 m por unidade (o FBX escala 100× no nó):
+      // pedra e reboco a cada ~1,4 m, tábuas e telhas a cada ~1 m.
+      texturizar(material, texturas, new THREE.Vector4(0.8, 1.15, 1.1, 0.8), 0.02);
+    }
     if (nome !== "Well" && nome !== "ChickenCoop") revelar(material, pressao, raio);
     c.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -96,18 +107,26 @@ function Edificio({ nome, x, y, z, giro, escala, pressao }: Construcao & { press
       const geometria = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       const materiais = (Array.isArray(o.material) ? o.material : [o.material]) as THREE.MeshPhongMaterial[];
       const cores = new Float32Array(geometria.attributes.position.count * 3);
+      const tipos = new Float32Array(geometria.attributes.position.count);
       const grupos = geometria.groups.length ? geometria.groups : [{ start: 0, count: geometria.attributes.position.count, materialIndex: 0 }];
       for (const { start, count, materialIndex = 0 } of grupos) {
-        const cor = materiais[materialIndex]?.color ?? new THREE.Color("#888");
-        for (let i = start; i < start + count; i++) cor.toArray(cores, i * 3);
+        const original = materiais[materialIndex];
+        // O telhado quase preto esconderia as telhas: um cinza ardósia mantém o tom escuro.
+        const cor = moinho && original?.name === "RoofBlack" ? TELHADO : original?.color ?? new THREE.Color("#888");
+        const tipo = moinho ? TIPOS_MOINHO[original?.name] ?? 0 : 0;
+        for (let i = start; i < start + count; i++) {
+          cor.toArray(cores, i * 3);
+          tipos[i] = tipo;
+        }
       }
       geometria.setAttribute("color", new THREE.BufferAttribute(cores, 3));
+      geometria.setAttribute("aTipo", new THREE.BufferAttribute(tipos, 1));
       geometria.clearGroups();
       o.geometry = geometria;
       o.material = material;
     });
     return c;
-  }, [fbx, nome, escala, pressao]);
+  }, [fbx, nome, escala, pressao, texturas]);
 
   useEffect(() => () => copia.traverse((o) => {
     if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
