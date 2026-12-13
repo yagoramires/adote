@@ -1,8 +1,29 @@
+import { Suspense } from "react";
+import type { PetNoMapa } from "@/components/sitio/mundo";
 import { Sitio } from "@/components/sitio/sitio";
+import { animaisPublicos } from "@/lib/publico";
 
-// temporário: só para capturar o sítio sem a conta de serviço do Firebase
-export default function Demo() {
-  const nomes = ["Thor", "Mel", "Paçoca", "Nina", "Bolt", "Luna", "Fred", "Amora", "Tigre", "Mia", "Simba", "Frida"];
-  const pets = nomes.map((nome, i) => ({ slug: nome.toLowerCase(), nome, especie: (i % 2 ? "gato" : "cao") as "cao" | "gato", porte: (["P", "M", "G"] as const)[i % 3], foto: null }));
-  return <main className="flex-1"><Sitio pets={pets} /></main>;
+// Mesmos animais do /sitio. Em desenvolvimento sem chave de serviço, vêm da fixture (src/lib/fixtures.ts).
+async function Passeio({ searchParams }: PageProps<"/sitio/demo">) {
+  const { vista } = await searchParams;
+  const pets: PetNoMapa[] = (await animaisPublicos()).map((a) => ({
+    slug: a.slug,
+    perfil: `/animal/${a.slug}`,
+    nome: a.nome,
+    especie: a.especie,
+    porte: a.porte,
+    foto: a.fotos[0]?.url ?? null,
+    animal: a,
+  }));
+  return <Sitio pets={pets} vista={vista === "praia" || vista === "mirante" ? vista : "vale"} />;
+}
+
+export default function Demo(props: PageProps<"/sitio/demo">) {
+  return (
+    <main className="flex-1">
+      <Suspense fallback={<div className="h-dvh w-full bg-[#8fcdf0]" />}>
+        <Passeio {...props} />
+      </Suspense>
+    </main>
+  );
 }

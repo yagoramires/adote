@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed-admin": "node --env-file=.env.local scripts/seed-admin.mjs",
-    "test": "node --test src/**/*.test.ts"
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -1,257 +1,109 @@
 "use client";
 
-import { Html } from "@react-three/drei";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Html, useAnimations, useFBX, useProgress } from "@react-three/drei";
+import { Canvas, createPortal, useFrame } from "@react-three/fiber";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { mergeGroups } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { TAXAS, amortecer } from "./seguir";
-import { AREIA, RAIO, altura, andavel } from "./terreno";
+import { CartaoNoMundo, HistoriaPet } from "./cartao";
+import type { AnimalPublico } from "@/lib/publico";
+import { cn } from "@/lib/utils";
+import { girar, useOrbita, type Orbita } from "./orbita";
+import { medidasPet } from "./escala";
+import { mover, obstaculos, RAIO_AVATAR, rota, type Disco, type Posicao } from "./colisao";
+import { criarPressao, type Pressao } from "./pressao";
+import { Chao } from "./chao";
+import { Natureza } from "./natureza";
+import { Construcoes } from "./construcoes";
+import { BRUMA, COR_SOL, SOL } from "./atmosfera";
+import { INICIOS, RAIO, VAGAS, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
 
-export type PetNoMapa = { slug: string; nome: string; especie: "cao" | "gato"; porte: "P" | "M" | "G"; foto: string | null };
+export type PetNoMapa = { slug: string; perfil?: string; nome: string; especie: "cao" | "gato"; porte: "P" | "M" | "G"; foto: string | null; animal?: AnimalPublico };
 
-// Atmosfera medida no Parikrama (gl/summary.md): ACES a 0,64, névoa exp² na cor abaixo, sol quente baixo, fov 44°.
-// A densidade da névoa foi escalada pela distância típica da câmera ao cenário (~2,5× menor que a deles).
-// O sol fica à frente e à direita, como no Parikrama: contraluz de fim de tarde.
-const NEVOA = new THREE.Color().setRGB(0.235, 0.222, 0.226);
-const DENSIDADE = 0.0046 * 2.5;
-const SOL = new THREE.Vector3(0.45, 0.3, -0.84).normalize();
-const SOL_CEU = new THREE.Vector3(0.36, 0.035, -0.93).normalize();
-const COR_SOL = new THREE.Color().setRGB(1, 0.7, 0.44);
-// câmera de cima, inclinada ~12°, nunca gira; baixa o bastante para o céu, o mar e a névoa entrarem no quadro
-const OFFSET = new THREE.Vector3(0, 7, 18);
-const MIRA = new THREE.Vector3(0, 1.5, -8);
-const VELOCIDADE = 7;
-const ESCALA = { P: 0.7, M: 1, G: 1.3 };
-
-const VAGAS = {
-  cao: [[8, -6], [14, -12], [6, -16], [20, -6], [12, -22], [24, -16], [18, -28], [28, -24]],
-  gato: [[-8, -6], [-14, -12], [-6, -16], [-20, -6], [-12, -22], [-24, -16], [-18, -28], [-28, -24]],
-} as const;
-
-function aleatorio(semente: number) {
-  return () => ((semente = (semente * 16807) % 2147483647) - 1) / 2147483646;
-}
+// Câmera na escala de um pet, com o mesmo ângulo e a mesma inércia.
+const OFFSET = new THREE.Vector3(0, 1.8, 4.6);
+const MIRA = new THREE.Vector3(0, 0.84, -2.2);
+const VELOCIDADE = { cao: 1.4, gato: 0.83 }; // metros por segundo
 
 const tempo = { value: 0 };
 
-const NEVOA_GLSL = `
-  uniform vec3 uFogCol; uniform float uFogDen;
-  vec3 nevoa(vec3 c, float d) { return mix(c, uFogCol, 1.0 - exp(-uFogDen * uFogDen * d * d)); }`;
+// Quaternius Animal Pack Vol.2: FBX olhando para +X, clipes Idle e Walking
+const ANIMAIS = { cao: "/modelos/animais/Dog.fbx", gato: "/modelos/animais/Cat.fbx" };
+const ARMATURA = { cao: "DogArmature|", gato: "CatArmature|" };
+const PELAGENS = { cao: ["#b08a5f", "#3b2f28", "#d9c3a0", "#8a6a4f", "#efe4d2"], gato: ["#8a8178", "#2e2a28", "#d98f4e", "#bdb3a6"] };
+const FIXAS: Record<string, string> = { White: "#f1ede6", Pink: "#e8a3ae" }; // partes do gato que não mudam com a pelagem
 
-function Ceu() {
-  const ref = useRef<THREE.Mesh>(null);
-  const mat = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        uniforms: { uTime: tempo, uSun: { value: SOL_CEU }, uSunCol: { value: COR_SOL }, uFogCol: { value: NEVOA } },
-        vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-        fragmentShader: `
-          uniform float uTime; uniform vec3 uSun, uSunCol, uFogCol; varying vec3 vDir;
-          float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-          float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-            return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
-          float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*n(p); p*=2.03; a*=.5; } return s; }
-          void main(){
-            vec3 d = normalize(vDir);
-            float y = max(d.y, 0.);
-            vec3 col = mix(vec3(1.0,.62,.42), vec3(.42,.36,.44), pow(y, .45));
-            col = mix(col, vec3(.24,.23,.3), smoothstep(.35, 1., y));
-            float s = max(dot(d, uSun), 0.);
-            col += uSunCol * (pow(s, 6.) * .55 + pow(s, 600.) * 6.);
-            vec2 uv = d.xz / (y + .25) * .35 + vec2(uTime * .004, 0.);
-            float c = smoothstep(.42, .72, fbm(uv * 3.)) * smoothstep(-.01, .05, d.y);
-            vec3 nuvem = mix(vec3(.36,.3,.36), uSunCol * 1.2, pow(s, 4.) * .7);
-            col = mix(col, nuvem, c * .85);
-            col = mix(col, uFogCol * 1.6, smoothstep(.06, -.02, d.y));
-            gl_FragColor = vec4(col, 1.);
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-          }`,
-      }),
-    [],
-  );
-  useFrame(({ camera }) => ref.current?.position.copy(camera.position));
-  return <mesh ref={ref} material={mat} renderOrder={-1} frustumCulled={false}><sphereGeometry args={[900, 48, 24]} /></mesh>;
-}
-
-function Mar() {
-  const mat = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: { uTime: tempo, uSun: { value: SOL_CEU }, uSunCol: { value: COR_SOL }, uFogCol: { value: NEVOA }, uFogDen: { value: DENSIDADE } },
-        vertexShader: `varying vec3 vPos; void main(){ vec4 w = modelMatrix * vec4(position,1.); vPos = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: `
-          uniform float uTime; uniform vec3 uSun, uSunCol; varying vec3 vPos; ${NEVOA_GLSL}
-          void main(){
-            vec2 p = vPos.xz; float t = uTime;
-            vec3 nrm = normalize(vec3(
-              sin(p.x*.35 + t*1.1)*.06 + sin(p.x*.9 - p.y*.6 + t*1.7)*.03,
-              1.,
-              cos(p.y*.3 + t*.9)*.06 + sin(p.y*1.1 + p.x*.4 - t*1.5)*.03));
-            vec3 v = normalize(cameraPosition - vPos);
-            float fres = pow(1. - max(dot(nrm, v), 0.), 4.);
-            vec3 col = mix(vec3(.05,.12,.15), vec3(.62,.46,.45), fres);
-            col += uSunCol * pow(max(dot(reflect(-uSun, nrm), v), 0.), 180.) * 3.;
-            float raso = smoothstep(95., 60., length(p));
-            col = mix(col, vec3(.12,.3,.3), raso * .5);
-            gl_FragColor = vec4(nevoa(col, length(cameraPosition - vPos)), 1.);
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-          }`,
-      }),
-    [],
-  );
-  return <mesh material={mat} rotation-x={-Math.PI / 2} position-y={0}><planeGeometry args={[3000, 3000]} /></mesh>;
-}
-
-function Chao({ aoClicar }: { aoClicar: (p: THREE.Vector3) => void }) {
-  const geo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(200, 200, 240, 240).rotateX(-Math.PI / 2);
-    const pos = g.attributes.position;
-    const cores = new Float32Array(pos.count * 3);
-    const c = new THREE.Color();
-    const areia = new THREE.Color("#c9ae7f"), grama = new THREE.Color("#5d7f34"), grama2 = new THREE.Color("#86933f"), pedra = new THREE.Color("#6b5a52");
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i), y = altura(x, z);
-      pos.setY(i, y);
-      const incl = Math.hypot(altura(x + 0.5, z) - y, altura(x, z + 0.5) - y) * 2;
-      c.copy(grama).lerp(grama2, (Math.sin(x * 0.11) * Math.cos(z * 0.13) + 1) / 2);
-      c.lerp(areia, 1 - THREE.MathUtils.smoothstep(y, AREIA - 0.4, AREIA + 0.3));
-      c.lerp(pedra, THREE.MathUtils.smoothstep(incl, 0.7, 1.3));
-      cores.set([c.r, c.g, c.b], i * 3);
-    }
-    g.setAttribute("color", new THREE.BufferAttribute(cores, 3));
-    g.computeVertexNormals();
-    return g;
-  }, []);
-  return (
-    <mesh geometry={geo} receiveShadow onClick={(e: ThreeEvent<MouseEvent>) => (e.stopPropagation(), aoClicar(e.point))}>
-      <meshStandardMaterial vertexColors roughness={1} />
-    </mesh>
-  );
-}
-
-function Grama() {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  const { geo, mat, n } = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(0.07, 0.55, 1, 3).translate(0, 0.275, 0);
-    const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1 });
-    mat.onBeforeCompile = (s) => {
-      s.uniforms.uTime = tempo;
-      s.vertexShader = "uniform float uTime;\n" + s.vertexShader.replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-         vec3 base = instanceMatrix[3].xyz;
-         float vento = sin(uTime * 1.6 + base.x * .25 + base.z * .18) * .5 + sin(uTime * 3.1 + base.x * .9) * .15;
-         transformed.x += vento * .22 * uv.y * uv.y;
-         transformed.z += vento * .08 * uv.y * uv.y;`,
-      );
-    };
-    return { geo, mat, n: 22000 };
-  }, []);
+function Animal({ especie, porte, cor, pressao, andando = false, fase = 0 }: { especie: PetNoMapa["especie"]; porte: PetNoMapa["porte"]; cor: string; pressao?: Pressao; andando?: boolean; fase?: number }) {
+  const { escala, x, y, passada } = medidasPet(especie, porte);
+  const fbx = useFBX(ANIMAIS[especie]);
+  const copia = useMemo(() => {
+    const c = cloneSkeleton(fbx);
+    c.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      // O FBX do gato intercala 72 grupos para apenas três materiais.
+      if (Array.isArray(m.material) && m.geometry.groups.length > m.material.length) {
+        m.geometry = mergeGroups(m.geometry.clone());
+      }
+      const pintar = (mt: THREE.Material) => new THREE.MeshStandardMaterial({ name: mt.name, color: FIXAS[mt.name] ?? cor, roughness: 0.85 });
+      m.material = Array.isArray(m.material) ? m.material.map(pintar) : pintar(m.material);
+    });
+    return c;
+  }, [fbx, cor]);
+  const { actions } = useAnimations(fbx.animations, copia);
   useEffect(() => {
-    const m = ref.current!;
-    const r = aleatorio(7), o = new THREE.Object3D(), c = new THREE.Color();
-    let i = 0;
-    for (let k = 0; k < n * 4 && i < n; k++) {
-      const x = (r() - 0.5) * 150, z = (r() - 0.5) * 150, y = altura(x, z);
-      if (y < AREIA + 0.2) continue;
-      o.position.set(x, y - 0.05, z);
-      o.rotation.set(0, r() * Math.PI, 0);
-      o.scale.setScalar(0.6 + r() * 0.9);
-      o.updateMatrix();
-      m.setMatrixAt(i, o.matrix);
-      m.setColorAt(i, c.setRGB(0.2 + r() * 0.08, 0.28 + r() * 0.08, 0.1));
-      i++;
-    }
-    m.count = i;
-    m.instanceMatrix.needsUpdate = true;
-  }, [n]);
-  return <instancedMesh ref={ref} args={[geo, mat, n]} receiveShadow frustumCulled={false} />;
-}
+    const acao = actions[ARMATURA[especie] + (andando ? "Walking" : "Idle")];
+    if (!acao) return;
+    acao.reset().fadeIn(0.2).play();
+    // Um ciclo cobre uma passada. Assim as patas acompanham a velocidade no mapa.
+    acao.setEffectiveTimeScale(andando ? VELOCIDADE[especie] * acao.getClip().duration / passada : 0.8 + fase * 0.25);
+    return () => void acao.fadeOut(0.2);
+  }, [actions, especie, andando, fase, passada]);
+  // Os controladores IK acompanham cada pata depois que o mixer aplica o clipe.
+  const patas = useMemo(() => pressao
+    ? ["IKFrontLeft", "IKFrontRight", "IKBackLeft", "IKBackRight"]
+      .map(nome => copia.getObjectByName(nome)).filter(p => p !== undefined)
+    : [], [copia, pressao]);
+  useFrame((_, dt) => pressao?.atualizar(dt, patas, especie));
 
-function Arvores() {
-  const lista = useMemo(() => {
-    const r = aleatorio(21), out: { x: number; y: number; z: number; s: number; t: number }[] = [];
-    while (out.length < 22) {
-      const x = (r() - 0.5) * 120, z = (r() - 0.5) * 120, y = altura(x, z);
-      const longeDasVagas = [...VAGAS.cao, ...VAGAS.gato].every(([vx, vz]) => Math.hypot(vx - x, vz - z) > 5) && Math.hypot(x, z) > 6;
-      if (y > AREIA + 0.5 && longeDasVagas) out.push({ x, y, z, s: 0.8 + r() * 0.8, t: r() * 6 });
-    }
-    return out;
-  }, []);
-  return lista.map((a, i) => <Arvore key={i} {...a} />);
-}
-
-function Arvore({ x, y, z, s, t }: { x: number; y: number; z: number; s: number; t: number }) {
-  const copa = useRef<THREE.Group>(null);
-  useFrame(() => copa.current && (copa.current.rotation.z = Math.sin(tempo.value * 0.8 + t) * 0.03));
+  // Bone002 acompanha o pescoço nos dois clipes do Quaternius.
+  const pescoco = pressao && copia.getObjectByName("Bone002");
   return (
-    <group position={[x, y, z]} scale={s}>
-      <mesh castShadow position-y={1.6}><cylinderGeometry args={[0.18, 0.3, 3.2, 7]} /><meshStandardMaterial color="#5a4334" roughness={1} /></mesh>
-      <group ref={copa} position-y={3.2}>
-        {[[0, 0.4, 0, 1.7], [0.9, 0, 0.3, 1.2], [-0.8, 0.1, -0.4, 1.3], [0.1, 1.2, -0.2, 1.1]].map(([cx, cy, cz, r], i) => (
-          <mesh key={i} castShadow position={[cx, cy, cz]}><icosahedronGeometry args={[r, 1]} /><meshStandardMaterial color={i % 2 ? "#4f6e2c" : "#5d7d33"} roughness={0.9} flatShading /></mesh>
-        ))}
-      </group>
-    </group>
+    <>
+      <primitive object={copia} scale={escala} position={[x, y, 0]} rotation-y={-Math.PI / 2} />
+      {pescoco && createPortal(
+        <mesh position-y={0.52} rotation-x={Math.PI / 2}>
+          <torusGeometry args={[especie === "cao" ? 0.57 : 0.46, 0.12, 6, 16]} />
+          <meshStandardMaterial color="#ed4626" roughness={0.7} />
+        </mesh>,
+        pescoco,
+      )}
+    </>
   );
 }
 
-function Pedras() {
-  const lista = useMemo(() => {
-    const r = aleatorio(5), out: [number, number, number, number][] = [];
-    while (out.length < 40) {
-      const x = (r() - 0.5) * 140, z = (r() - 0.5) * 140, y = altura(x, z);
-      const livre = [[0, 4], ...VAGAS.cao, ...VAGAS.gato].every(([vx, vz]) => Math.hypot(vx - x, vz - z) > 4);
-      if (y > 0.1 && livre) out.push([x, y, z, 0.4 + r() * 1.4]);
-    }
-    return out;
-  }, []);
-  return lista.map(([x, y, z, s], i) => (
-    <mesh key={i} castShadow receiveShadow position={[x, y + s * 0.2, z]} scale={[s, s * 0.7, s * 1.1]} rotation-y={i}>
-      <dodecahedronGeometry args={[1, 0]} /><meshStandardMaterial color="#76655c" roughness={1} flatShading />
-    </mesh>
-  ));
+function pelagem(especie: "cao" | "gato", slug: string) {
+  const lista = PELAGENS[especie];
+  return lista[[...slug].reduce((h, ch) => h + ch.charCodeAt(0), 0) % lista.length];
 }
 
-// shortcut: corpo feito de primitivas; trocar pelo modelo CC0 por espécie (Quaternius/Kenney) quando entrar no projeto.
-function Corpo({ especie, cor, bandana, rabo }: { especie: "cao" | "gato"; cor: string; bandana?: boolean; rabo: React.RefObject<THREE.Mesh | null> }) {
-  const orelha = especie === "gato" ? <coneGeometry args={[0.16, 0.32, 4]} /> : <boxGeometry args={[0.14, 0.3, 0.08]} />;
+function Bicho({ pet, x, z, perto, aproximar, aberto, abrir }: { aproximar: () => void; pet: PetNoMapa & { giro: number }; x: number; z: number; perto: boolean; aberto: boolean; abrir: (el: HTMLElement) => void }) {
+  const { altura } = medidasPet(pet.especie, pet.porte);
   return (
-    <group>
-      <mesh castShadow position={[0, 0.6, 0]} rotation-x={Math.PI / 2}><capsuleGeometry args={[0.32, 0.7, 4, 10]} /><meshStandardMaterial color={cor} roughness={0.9} /></mesh>
-      {[[-0.2, 0.35], [0.2, 0.35], [-0.2, -0.35], [0.2, -0.35]].map(([px, pz], i) => (
-        <mesh key={i} castShadow position={[px, 0.2, pz]}><cylinderGeometry args={[0.08, 0.07, 0.42, 6]} /><meshStandardMaterial color={cor} roughness={0.9} /></mesh>
-      ))}
-      <mesh castShadow position={[0, 1.0, 0.62]}><sphereGeometry args={[0.3, 14, 10]} /><meshStandardMaterial color={cor} roughness={0.9} /></mesh>
-      <mesh position={[-0.15, 1.3, 0.6]}>{orelha}<meshStandardMaterial color={cor} roughness={0.9} /></mesh>
-      <mesh position={[0.15, 1.3, 0.6]}>{orelha}<meshStandardMaterial color={cor} roughness={0.9} /></mesh>
-      <mesh ref={rabo} position={[0, 0.8, -0.65]} rotation-x={-0.7}><cylinderGeometry args={[0.04, 0.07, 0.5, 6]} /><meshStandardMaterial color={cor} roughness={0.9} /></mesh>
-      {bandana && <mesh position={[0, 0.82, 0.48]} rotation-x={1.2}><torusGeometry args={[0.24, 0.07, 6, 16]} /><meshStandardMaterial color="#e3a04b" roughness={0.7} /></mesh>}
-    </group>
-  );
-}
-
-function Bicho({ pet, x, z, perto }: { pet: PetNoMapa; x: number; z: number; perto: boolean }) {
-  const g = useRef<THREE.Group>(null);
-  const rabo = useRef<THREE.Mesh>(null);
-  const fase = x * 3.1;
-  useFrame(() => {
-    const t = tempo.value;
-    if (g.current) g.current.scale.y = ESCALA[pet.porte] * (1 + Math.sin(t * 2 + fase) * 0.015); // respirando
-    if (rabo.current) rabo.current.rotation.z = Math.sin(t * (perto ? 14 : 5) + fase) * 0.5; // abana mais com o pet perto
-  });
-  return (
-    <group ref={g} position={[x, altura(x, z), z]} rotation-y={Math.atan2(-x, 20 - z)} scale={ESCALA[pet.porte]}>
-      <Corpo especie={pet.especie} cor={pet.especie === "gato" ? "#8a8178" : "#b08a5f"} rabo={rabo} />
+    <group onClick={(e) => { e.stopPropagation(); aproximar(); }} position={[x, piso(x, z), z]} quaternion={orientarNoPiso(x, z, altura * 0.4, pet.giro)}>
+      {/* Uma área de toque mínima sem aumentar o modelo dos animais pequenos. */}
+      <mesh visible={false} position-y={altura / 2}>
+        <sphereGeometry args={[Math.max(0.27, altura / 2), 8, 6]} />
+      </mesh>
+      <Animal especie={pet.especie} porte={pet.porte} cor={pelagem(pet.especie, pet.slug)} fase={(x * 0.37) % 1.6} />
       {perto && (
-        <Html position={[0, 2.2, 0]} center distanceFactor={14}>
-          <div className="flex items-center gap-2 rounded-full bg-card/95 py-1 pr-4 pl-1 text-lg whitespace-nowrap text-card-foreground shadow-lg">
-            {pet.foto && <img src={pet.foto} alt="" className="size-10 rounded-full object-cover" />}
-            {pet.nome}
+        // O quadro fica em pé sobre o pet, apoiado pela base.
+        <Html position={[0, altura + 0.15, 0]} zIndexRange={[10, 0]}>
+          <div className="-translate-x-1/2 -translate-y-full">
+            <CartaoNoMundo pet={pet} oculto={aberto} abrir={abrir} />
           </div>
         </Html>
       )}
@@ -259,45 +111,76 @@ function Bicho({ pet, x, z, perto }: { pet: PetNoMapa; x: number; z: number; per
   );
 }
 
-function Avatar({ especie, pets, alvoRef }: { especie: "cao" | "gato"; pets: (PetNoMapa & { x: number; z: number })[]; alvoRef: React.RefObject<THREE.Vector3 | null> }) {
+function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita, aberto, abrir }: { aberto: string | null; abrir: (pet: PetNoMapa, el: HTMLElement) => void; orbita: Orbita; inicio: [number, number, number]; pressao: Pressao; objetos: Disco[]; especie: "cao" | "gato"; pets: (PetNoMapa & { x: number; z: number; giro: number })[]; alvoRef: React.RefObject<THREE.Vector3 | null> }) {
   const g = useRef<THREE.Group>(null);
-  const rabo = useRef<THREE.Mesh>(null);
+  const [andandoAgora, setAndando] = useState(false);
+  const giro = useRef(Math.PI);
+  const caminho = useRef<Posicao[]>([]);
   const teclas = useRef(new Set<string>());
-  const etapas = useRef(TAXAS.map(() => new THREE.Vector3()));
+  const etapas = useRef(TAXAS.map(() => new THREE.Vector3(...inicio)));
   const [perto, setPerto] = useState<string | null>(null);
-  const camera = useThree((st) => st.camera);
+  const mira = useMemo(() => new THREE.Vector3(), []);
+  const angulo = useRef(0);
+  const afastamento = useRef(1);
 
   useEffect(() => {
     const mapa: Record<string, string> = { KeyW: "f", ArrowUp: "f", KeyS: "t", ArrowDown: "t", KeyA: "e", ArrowLeft: "e", KeyD: "d", ArrowRight: "d" };
-    const baixo = (e: KeyboardEvent) => mapa[e.code] && (teclas.current.add(mapa[e.code]), (alvoRef.current = null));
+    const limpar = () => teclas.current.clear();
+    const baixo = (e: KeyboardEvent) => {
+      if (!mapa[e.code] || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      teclas.current.add(mapa[e.code]);
+      caminho.current = [];
+      alvoRef.current = null;
+    };
+    addEventListener("blur", limpar);
     const cima = (e: KeyboardEvent) => mapa[e.code] && teclas.current.delete(mapa[e.code]);
     etapas.current.forEach((v) => v.copy(g.current!.position));
     addEventListener("keydown", baixo);
     addEventListener("keyup", cima);
     if (process.env.NODE_ENV !== "production") Object.assign(window, { __avatar: g.current }); // para o reanimate medir a câmera
-    return () => (removeEventListener("keydown", baixo), removeEventListener("keyup", cima));
+    return () => {
+      removeEventListener("blur", limpar);
+      removeEventListener("keydown", baixo);
+      removeEventListener("keyup", cima);
+    };
   }, [alvoRef]);
 
-  useFrame((_, dtBruto) => {
+  useFrame(({ size, camera }, dtBruto) => {
     const dt = Math.min(dtBruto, 0.1);
     const p = g.current!.position;
-    const dir = new THREE.Vector3();
+    const raio = RAIO_AVATAR[especie];
     const k = teclas.current;
-    if (k.size) dir.set((k.has("d") ? 1 : 0) - (k.has("e") ? 1 : 0), 0, (k.has("t") ? 1 : 0) - (k.has("f") ? 1 : 0));
-    else if (alvoRef.current) {
-      dir.subVectors(alvoRef.current, p).setY(0);
-      if (dir.length() < 0.2) alvoRef.current = null;
+    if (alvoRef.current) {
+      caminho.current = k.size ? [] : rota(p, alvoRef.current, raio, objetos);
+      alvoRef.current = null;
     }
-    const andando = dir.lengthSq() > 0;
-    if (andando) {
-      dir.normalize().multiplyScalar(Math.min(VELOCIDADE * dt, alvoRef.current ? p.distanceTo(alvoRef.current) : Infinity));
-      const nx = p.x + dir.x, nz = p.z + dir.z;
-      if (andavel(nx, nz)) p.set(nx, altura(nx, nz), nz);
-      else alvoRef.current = null;
-      const ang = Math.atan2(dir.x, dir.z);
-      g.current!.rotation.y += Math.atan2(Math.sin(ang - g.current!.rotation.y), Math.cos(ang - g.current!.rotation.y)) * (1 - Math.exp(-12 * dt));
+    const alvo = caminho.current[0];
+    // As teclas andam em relação à câmera: W é sempre "para a frente da tela".
+    const suave = 1 - Math.exp(-14 * dt);
+    angulo.current += (orbita.current.giro - angulo.current) * suave;
+    afastamento.current += (orbita.current.zoom - afastamento.current) * suave;
+    const o = angulo.current, zoom = afastamento.current;
+    const [tx, tz] = girar(Number(k.has("d")) - Number(k.has("e")), Number(k.has("t")) - Number(k.has("f")), o);
+    const dx = alvo ? alvo.x - p.x : tx;
+    const dz = alvo ? alvo.z - p.z : tz;
+    const distancia = Math.hypot(dx, dz);
+    let andando = false;
+    if (distancia > 0.001) {
+      const passo = Math.min(1, VELOCIDADE[especie] * dt / distancia);
+      const destino = mover(p, dx * passo, dz * passo, raio, objetos);
+      const mx = destino.x - p.x, mz = destino.z - p.z;
+      andando = Math.hypot(mx, mz) > 0.00001;
+      if (andando) p.set(destino.x, piso(destino.x, destino.z), destino.z);
+      else if (dt > 0) caminho.current = [];
+      const ang = andando ? Math.atan2(mx, mz) : Math.atan2(dx, dz);
+      giro.current += Math.atan2(Math.sin(ang - giro.current), Math.cos(ang - giro.current)) * (1 - Math.exp(-12 * dt));
     }
-    if (rabo.current) rabo.current.rotation.z = Math.sin(tempo.value * (andando ? 16 : 6)) * 0.5;
+    if (alvo && Math.hypot(alvo.x - p.x, alvo.z - p.z) <= 0.001) caminho.current.shift();
+    g.current!.quaternion.copy(orientarNoPiso(p.x, p.z, especie === "cao" ? 0.26 : 0.15, giro.current));
+    const apoio = especie === "cao" ? 0.22 : 0.12;
+    pressao.uniformes.uPisada.value.set(p.x, p.z, Math.sin(giro.current) * apoio, Math.cos(giro.current) * apoio);
+    if (andando !== andandoAgora) setAndando(andando);
 
     // câmera do Parikrama: inércias em cascata, cada etapa persegue a anterior
     let fonte = p;
@@ -305,19 +188,50 @@ function Avatar({ especie, pets, alvoRef }: { especie: "cao" | "gato"; pets: (Pe
       for (const e of ["x", "y", "z"] as const) v[e] = amortecer(v[e], fonte[e], TAXAS[i], dt);
       fonte = v;
     });
-    camera.position.copy(fonte).add(OFFSET);
-    camera.lookAt(fonte.x, fonte.y + MIRA.y, fonte.z + MIRA.z);
+    // Em telas estreitas, limite a defasagem lateral para o avatar continuar no quadro.
+    const margem = 1.5 * size.width / size.height;
+    const [lx, lz] = girar(1, 0, o);
+    const lateral = (fonte.x - p.x) * lx + (fonte.z - p.z) * lz;
+    const excesso = lateral - THREE.MathUtils.clamp(lateral, -margem, margem);
+    const centro = mira.set(fonte.x - lx * excesso, fonte.y, fonte.z - lz * excesso);
+    const [ox, oz] = girar(OFFSET.x * zoom, OFFSET.z * zoom, o);
+    camera.position.set(centro.x + ox, centro.y + OFFSET.y * zoom, centro.z + oz);
+    // Na descida do morro do moinho a crista pode ocultar o animal mesmo com a
+    // câmera acima do chão. Confira a linha de visão até o dorso.
+    const dorso = p.y + (especie === "cao" ? .32 : .16);
+    for (let i = 1; i <= 5; i++) {
+      const t = i / 5;
+      const solo = piso(p.x + (camera.position.x - p.x) * t, p.z + (camera.position.z - p.z) * t);
+      camera.position.y = Math.max(camera.position.y, dorso + (solo - dorso + .14) / t + .51);
+    }
+    const [mx, mz] = girar(MIRA.x, MIRA.z, o);
+    camera.lookAt(centro.x + mx, centro.y + MIRA.y, centro.z + mz);
 
-    const maisPerto = pets.find((a) => Math.hypot(a.x - p.x, a.z - p.z) < 5)?.slug ?? null;
+    let maisPerto = null, limite = 2.9; // o encontro é do lado de fora da cerca
+    for (const pet of pets) {
+      const d = Math.hypot(pet.x - p.x, pet.z - p.z);
+      if (d < limite) {
+        maisPerto = pet.slug;
+        limite = d;
+      }
+    }
     if (maisPerto !== perto) setPerto(maisPerto);
-  });
+  }, -1);
 
   return (
     <>
-      <group ref={g} position={[0, altura(0, 4), 4]}>
-        <Corpo especie={especie} cor={especie === "gato" ? "#e8dccb" : "#3b2f28"} bandana rabo={rabo} />
+      <group ref={g} rotation-y={Math.PI} position={inicio}>
+        <Animal pressao={pressao} porte="M" especie={especie} cor={especie === "gato" ? "#e8dccb" : "#be7439"} andando={andandoAgora} />
       </group>
-      {pets.map((a) => <Bicho key={a.slug} pet={a} x={a.x} z={a.z} perto={a.slug === perto} />)}
+      {pets.map((a) => (
+        <Bicho key={a.slug} pet={a} x={a.x} z={a.z} perto={a.slug === perto || a.slug === aberto}
+          aberto={a.slug === aberto} abrir={(el) => abrir(a, el)}
+          aproximar={() => {
+            const [x, z] = pontoDeEncontro(a.x, a.z, a.giro);
+            alvoRef.current = new THREE.Vector3(x, 0, z);
+          }}
+        />
+      ))}
     </>
   );
 }
@@ -327,40 +241,81 @@ function Relogio() {
   return null;
 }
 
-export default function Mundo({ pets, especie = "cao" }: { pets: PetNoMapa[]; especie?: "cao" | "gato" }) {
+export type MundoProps = {
+  pets: PetNoMapa[];
+  especie?: "cao" | "gato";
+  vista?: keyof typeof INICIOS;
+  aoProgresso?: (porcentagem: number) => void;
+  aoPronto?: () => void;
+};
+
+// Avisa depois que o primeiro quadro completo foi desenhado (shaders já compilados).
+function Pronto({ aoPronto }: { aoPronto?: () => void }) {
+  const avisou = useRef(false);
+  useFrame(() => {
+    if (avisou.current) return;
+    avisou.current = true;
+    requestAnimationFrame(() => aoPronto?.());
+  });
+  return null;
+}
+
+export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgresso, aoPronto }: MundoProps) {
+  // Assina a store direto: o progresso não re-renderiza a cena a cada arquivo.
+  useEffect(() => {
+    aoProgresso?.(useProgress.getState().progress);
+    return useProgress.subscribe((s) => aoProgresso?.(s.progress));
+  }, [aoProgresso]);
+  const [x, z] = INICIOS[vista];
+  const inicio: [number, number, number] = [x, piso(x, z), z];
   // vagas por espécie, na ordem em que os pets chegam; o resto fica só na lista
   const { noMapa, sobra } = useMemo(() => {
     const usadas = { cao: 0, gato: 0 };
-    const noMapa: (PetNoMapa & { x: number; z: number })[] = [];
+    const noMapa: (PetNoMapa & { x: number; z: number; giro: number })[] = [];
     for (const p of pets) {
       const vaga = VAGAS[p.especie][usadas[p.especie]++];
-      if (vaga) noMapa.push({ ...p, x: vaga[0], z: vaga[1] });
+      if (vaga) noMapa.push({ ...p, x: vaga[0], z: vaga[1], giro: vaga[2] });
     }
     return { noMapa, sobra: pets.length - noMapa.length };
   }, [pets]);
   const alvoRef = useRef<THREE.Vector3 | null>(null);
+  const { orbita, controles } = useOrbita();
+  const objetos = useMemo(() => obstaculos(noMapa), [noMapa]);
+  const pressao = useMemo(() => criarPressao(objetos), [objetos]);
+  useEffect(() => pressao.liberar, [pressao]);
+  const [historia, setHistoria] = useState<{ pet: PetNoMapa; origem: HTMLElement } | null>(null);
+  const [saindo, setSaindo] = useState(false);
+  const focado = historia !== null && !saindo;
+  // HUD some em 180 ms ao abrir e volta em 500 ms ao fechar, como na referência.
+  const hud = cn("transition-opacity", focado ? "opacity-0 delay-100 duration-180" : "duration-500");
 
   return (
-    <div className="relative h-dvh w-full bg-[#3c3839]">
+    <>
+    <div className="relative h-dvh w-full touch-none bg-[#b3def4]" {...controles}>
       <Canvas
-        shadows
+        style={{
+          filter: focado ? "blur(7px)" : "none",
+          transition: focado ? "filter 600ms ease-out 220ms" : "filter 300ms ease-in 550ms",
+        }}
+        shadows="percentage"
         dpr={[1, 1.5]}
-        camera={{ fov: 44, near: 0.5, far: 2000, position: [0, 11, 22] }}
+        camera={{ fov: 58, near: 0.08, far: 2000, position: [x, inicio[1] + OFFSET.y, z + OFFSET.z] }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 0.64;
         }}
       >
-        <fogExp2 attach="fog" args={[NEVOA, DENSIDADE]} />
-        <hemisphereLight args={[new THREE.Color().setRGB(0.6, 0.52, 0.62), new THREE.Color().setRGB(0.3, 0.24, 0.18), 0.9]} />
+        <fogExp2 attach="fog" args={[BRUMA, 0.0063]} />
+        <hemisphereLight args={[new THREE.Color().setRGB(0.74, 0.87, 1), new THREE.Color().setRGB(0.42, 0.36, 0.24), 1.87]} />
         <directionalLight
           castShadow
           color={COR_SOL}
-          intensity={6.2}
+          intensity={8.65}
           position={SOL.clone().multiplyScalar(120)}
           shadow-mapSize={[2048, 2048]}
-          shadow-bias={-0.0005}
-          shadow-normalBias={0.12}
+          shadow-bias={-0.000025}
+          shadow-normalBias={0.01}
+          shadow-radius={0.6}
           shadow-camera-left={-RAIO}
           shadow-camera-right={RAIO}
           shadow-camera-top={RAIO}
@@ -368,20 +323,30 @@ export default function Mundo({ pets, especie = "cao" }: { pets: PetNoMapa[]; es
           shadow-camera-far={300}
         />
         <Relogio />
-        <Ceu />
-        <Mar />
-        <Chao aoClicar={(p) => (alvoRef.current = p.clone())} />
-        <Grama />
-        <Arvores />
-        <Pedras />
-        <Avatar especie={especie} pets={noMapa} alvoRef={alvoRef} />
+        <Chao pressao={pressao} tempo={tempo} aoClicar={(p) => (alvoRef.current = p.clone())} />
+        <Suspense fallback={null}>
+          <Construcoes pressao={pressao} />
+          <Natureza tempo={tempo} pressao={pressao} />
+          <Avatar key={especie} aberto={historia?.pet.slug ?? null} abrir={(pet, origem) => setHistoria({ pet, origem })} orbita={orbita} inicio={inicio} objetos={objetos} especie={especie} pets={noMapa} alvoRef={alvoRef} pressao={pressao} />
+          <Pronto aoPronto={aoPronto} />
+        </Suspense>
       </Canvas>
       {sobra > 0 && (
-        <p className="absolute top-4 right-4 rounded-full bg-card/90 px-4 py-2 text-sm text-card-foreground">+{sobra} na lista</p>
+        <p className={cn(hud, "absolute top-4 right-4 rounded-full bg-card/90 px-4 py-2 text-sm text-card-foreground")}>+{sobra} na lista</p>
       )}
-      <p className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/30 px-4 py-2 text-sm text-white/90">
-        Clique no chão ou use WASD / setas para passear
+      <p className={cn(hud, "pointer-events-none absolute bottom-5 w-max max-w-[75%] text-center left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-4 py-2 text-sm text-white/90")}>
+        Toque no chão para andar, num pet para conhecê-lo ou arraste para girar<span className="hidden sm:inline"> · role para aproximar · WASD ou setas</span>
       </p>
     </div>
+    {/* Fora do contêiner que gira/aproxima: rolar e tocar no quadro não mexem na câmera. */}
+    {historia && (
+      <HistoriaPet
+        pet={historia.pet}
+        origem={historia.origem}
+        aoSair={() => setSaindo(true)}
+        aoFechar={() => { setHistoria(null); setSaindo(false); }}
+      />
+    )}
+    </>
   );
 }

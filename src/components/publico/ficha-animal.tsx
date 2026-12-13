@@ -3,6 +3,7 @@ import { buttonVariants } from "@/components/ui/button";
 import type { AnimalPublico } from "@/lib/publico";
 import { resumo } from "@/lib/textos";
 import { CONVIVIOS } from "@/lib/tipos";
+import { Carrossel } from "./carrossel";
 import { Compartilhar } from "./compartilhar";
 import { FormInteresse } from "./form-interesse";
 
@@ -18,12 +19,11 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
   ];
 
   return (
-    <article className="grid gap-8 md:grid-cols-[1.1fr_1fr] md:gap-10">
+    // Container query: a ficha cabe no card da lista, na página e no quadro estreito do sítio.
+    <div className="@container">
+    <article className="grid gap-8 @3xl:grid-cols-[1.1fr_1fr] @3xl:gap-10">
       {fotos.length > 0 && (
-        <div
-          className="flex snap-x snap-mandatory gap-3 overflow-x-auto rounded-3xl md:max-h-[80vh]"
-          aria-label={`Fotos de ${a.nome}`}
-        >
+        <Carrossel rotulo={`Fotos de ${a.nome}`}>
           {fotos.map((url, i) => (
             // eslint-disable-next-line @next/next/no-img-element -- foto já comprimida no upload
             <img
@@ -33,7 +33,7 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
               className="aspect-[4/5] w-full shrink-0 snap-center rounded-3xl object-cover"
             />
           ))}
-        </div>
+        </Carrossel>
       )}
 
       <div>
@@ -46,7 +46,7 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
             <p className="inline-block rounded-full bg-ceu px-3 py-1 font-semibold">Em processo de adoção</p>
           )
         )}
-        <h1 className="mt-3 text-5xl sm:text-6xl">{a.nome}</h1>
+        <h1 className="mt-3 text-5xl @lg:text-6xl">{a.nome}</h1>
         <p className="mt-2 text-lg">
           {resumo(a)}. {a.raca === "SRD" ? "Sem raça definida" : a.raca}, pelagem {a.pelagem.toLowerCase()}.
         </p>
@@ -107,5 +107,6 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
         )}
       </div>
     </article>
+    </div>
   );
 }

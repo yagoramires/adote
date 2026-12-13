@@ -6,10 +6,12 @@ import { animaisPublicos } from "@/lib/publico";
 async function PetsNoSitio() {
   const pets: PetNoMapa[] = (await animaisPublicos()).map((a) => ({
     slug: a.slug,
+    perfil: `/animal/${a.slug}`,
     nome: a.nome,
     especie: a.especie,
     porte: a.porte,
     foto: a.fotos[0]?.url ?? null,
+    animal: a,
   }));
   return <Sitio pets={pets} />;
 }
@@ -17,7 +19,7 @@ async function PetsNoSitio() {
 export default function SitioPage() {
   return (
     <main className="flex-1">
-      <Suspense fallback={<div className="h-dvh w-full bg-[#3c3839]" />}>
+      <Suspense fallback={<div className="h-dvh w-full bg-[#8fcdf0]" />}>
         <PetsNoSitio />
       </Suspense>
     </main>
