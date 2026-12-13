@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Horizonte } from "@/components/horizonte";
-import { Marca } from "@/components/marca";
+import { Cabecalho } from "@/components/publico/cabecalho";
 import { FichaAnimal } from "@/components/publico/ficha-animal";
 import { animalPorSlug } from "@/lib/publico";
 import { resumo } from "@/lib/textos";
@@ -31,11 +31,7 @@ export default async function AnimalPagina({ params }: PageProps<"/animal/[slug]
   if (!animal) notFound();
   return (
     <main className="flex flex-1 flex-col">
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 pt-8">
-        <Link href="/">
-          <Marca />
-        </Link>
-      </header>
+      <Cabecalho />
       <div className="mx-auto w-full max-w-5xl px-6 pt-10 pb-12">
         <FichaAnimal animal={animal} />
         <Link href="/" className="mt-12 inline-flex items-center gap-2 font-semibold text-folha-escura hover:underline">

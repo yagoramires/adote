@@ -1,7 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { adminDb } from "@/lib/firebase/admin";
-import type { Animal, Lar } from "@/lib/tipos";
+import { CONFIG_VAZIA, type Animal, type Config, type Lar } from "@/lib/tipos";
 
 /** O que pode sair do servidor: nada de e-mail de admin, id de lar ou WhatsApp não autorizado. */
 export type AnimalPublico = Omit<Animal, "responsavelEmail" | "larId" | "contato"> & {
@@ -72,4 +72,27 @@ export async function animalPorSlug(slug: string): Promise<AnimalPublico | null>
   ]);
   const a = snap.docs[0]?.data() as Animal | undefined;
   return a && a.status !== "pausado" ? paraPublico(a, ctx) : null;
+}
+
+/** Adotados, para Finais felizes. */
+export async function animaisAdotados(): Promise<AnimalPublico[]> {
+  "use cache";
+  cacheTag(TAG_PUBLICO);
+  cacheLife("hours");
+  const [snap, ctx] = await Promise.all([
+    adminDb().collection("animais").where("status", "==", "adotado").get(),
+    contexto(),
+  ]);
+  return snap.docs
+    .map((d) => paraPublico(d.data() as Animal, ctx))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+/** Só o que as páginas públicas usam (Pix e textos). */
+export async function configPublica(): Promise<Pick<Config, "pixChave" | "pixNome" | "pixCidade" | "textoDoar" | "textoLar">> {
+  "use cache";
+  cacheTag(TAG_PUBLICO);
+  cacheLife("hours");
+  const c = { ...CONFIG_VAZIA, ...(await adminDb().doc("config/site").get()).data() } as Config;
+  return { pixChave: c.pixChave, pixNome: c.pixNome, pixCidade: c.pixCidade, textoDoar: c.textoDoar, textoLar: c.textoLar };
 }
