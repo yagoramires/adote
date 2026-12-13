@@ -99,3 +99,61 @@ export function animalVazio(responsavelEmail: string): Animal {
     protetorId: null,
   };
 }
+
+export type StatusInteresse = "novo" | "em_conversa" | "aprovado";
+export const STATUS_INTERESSE: Record<StatusInteresse, string> = {
+  novo: "Novo",
+  em_conversa: "Em conversa",
+  aprovado: "Aprovado",
+};
+
+export type Interessado = {
+  animalId: string;
+  nome: string;
+  cidade: string;
+  bairro: string;
+  whatsapp: string;
+  email: string;
+  mensagem: string;
+  status: StatusInteresse;
+  anotacoes: string;
+};
+
+export type Aceita = "cao" | "gato" | "ambos";
+export type Tempo = "semanas" | "meses" | "indefinido";
+export const ACEITA: Record<Aceita, string> = { cao: "Cães", gato: "Gatos", ambos: "Cães e gatos" };
+export const TEMPOS: Record<Tempo, string> = { semanas: "Algumas semanas", meses: "Alguns meses", indefinido: "Enquanto precisar" };
+
+export type Voluntario = {
+  nome: string;
+  whatsapp: string;
+  email: string;
+  cidade: string;
+  bairro: string;
+  aceita: Aceita;
+  portes: Porte[];
+  temOutrosAnimais: boolean;
+  tempo: Tempo;
+  mensagem: string;
+  whatsappPublico: boolean;
+};
+
+export type Config = {
+  pixChave: string;
+  pixNome: string;
+  pixCidade: string;
+  whatsappCentral: string;
+  emailCentral: string;
+  textoDoar: string;
+  textoLar: string;
+};
+
+export const CONFIG_VAZIA: Config = {
+  pixChave: "",
+  pixNome: "",
+  pixCidade: "",
+  whatsappCentral: "",
+  emailCentral: "",
+  textoDoar: "",
+  textoLar: "",
+};

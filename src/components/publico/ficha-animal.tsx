@@ -4,6 +4,7 @@ import type { AnimalPublico } from "@/lib/publico";
 import { resumo } from "@/lib/textos";
 import { CONVIVIOS } from "@/lib/tipos";
 import { Compartilhar } from "./compartilhar";
+import { FormInteresse } from "./form-interesse";
 
 /** Conteúdo do animal, usado no card por cima da lista e na página própria. */
 export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
@@ -101,6 +102,7 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
               )}
               <Compartilhar nome={a.nome} caminho={`/animal/${a.slug}`} />
             </div>
+            <FormInteresse slug={a.slug} nome={a.nome} />
           </>
         )}
       </div>
