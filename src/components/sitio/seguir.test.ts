@@ -18,3 +18,15 @@ test("segue a curva medida e não depende do FPS", () => {
     assert.ok(Math.abs(degrau(t, 60) - degrau(t, 144)) < 0.015); // ≈10 ms, bem dentro dos ±80 ms
   }
 });
+
+test("a câmera acompanha do início ao repouso em até 80 ms da referência", () => {
+  const marcos = [[0.1, 283], [0.25, 467], [0.5, 733], [0.75, 1117], [0.9, 1600], [0.98, 2450]];
+  for (const hz of [60, 144]) {
+    for (const [fracao, ms] of marcos) {
+      let quadro = 0;
+      while (quadro < 3 * hz && degrau(quadro / hz, hz) < fracao) quadro++;
+      const erro = (1000 * quadro) / hz - ms;
+      assert.ok(Math.abs(erro) <= 80, `${hz} Hz, ${fracao * 100}%: ${erro} ms`);
+    }
+  }
+});

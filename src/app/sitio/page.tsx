@@ -9,7 +9,7 @@ async function PetsNoSitio() {
   const snap = await adminDb().collection("animais").where("status", "in", ["disponivel", "em_conversa"]).get();
   const pets: PetNoMapa[] = snap.docs.map((d) => {
     const a = d.data() as Animal;
-    return { slug: a.slug, nome: a.nome, especie: a.especie, porte: a.porte, foto: a.fotos[0]?.url ?? null };
+    return { slug: a.slug, perfil: `/animal/${a.slug}`, nome: a.nome, especie: a.especie, porte: a.porte, foto: a.fotos[0]?.url ?? null };
   });
   return <Sitio pets={pets} />;
 }
@@ -17,7 +17,7 @@ async function PetsNoSitio() {
 export default function SitioPage() {
   return (
     <main className="flex-1">
-      <Suspense fallback={<div className="h-dvh w-full bg-[#3c3839]" />}>
+      <Suspense fallback={<div className="h-dvh w-full bg-[#8fcdf0]" />}>
         <PetsNoSitio />
       </Suspense>
     </main>
