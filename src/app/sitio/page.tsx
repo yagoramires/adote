@@ -1,16 +1,16 @@
 import { Suspense } from "react";
 import type { PetNoMapa } from "@/components/sitio/mundo";
 import { Sitio } from "@/components/sitio/sitio";
-import { adminDb } from "@/lib/firebase/admin";
-import type { Animal } from "@/lib/tipos";
+import { animaisPublicos } from "@/lib/publico";
 
-// shortcut: ordem dos documentos no Firestore (id), não a de cadastro; trocar quando o animal ganhar `criadoEm`.
 async function PetsNoSitio() {
-  const snap = await adminDb().collection("animais").where("status", "in", ["disponivel", "em_conversa"]).get();
-  const pets: PetNoMapa[] = snap.docs.map((d) => {
-    const a = d.data() as Animal;
-    return { slug: a.slug, nome: a.nome, especie: a.especie, porte: a.porte, foto: a.fotos[0]?.url ?? null };
-  });
+  const pets: PetNoMapa[] = (await animaisPublicos()).map((a) => ({
+    slug: a.slug,
+    nome: a.nome,
+    especie: a.especie,
+    porte: a.porte,
+    foto: a.fotos[0]?.url ?? null,
+  }));
   return <Sitio pets={pets} />;
 }
 

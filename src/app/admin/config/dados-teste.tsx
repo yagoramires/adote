@@ -5,33 +5,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/firebase/client";
-import { slugify } from "@/lib/medidas";
-import { animalVazio, type Animal, type Interessado, type Lar, type Voluntario } from "@/lib/tipos";
+import { ANIMAIS_EXEMPLO, animalDeExemplo, LARES_EXEMPLO } from "@/lib/fixtures";
+import type { Interessado, Voluntario } from "@/lib/tipos";
 import { avisarSite, useAdmin } from "../contexto";
 
 // Só para desenvolvimento: tudo leva `teste: true` para poder ser apagado depois.
 const COLECOES = ["animais", "slugs", "lares", "interessados", "voluntarios"] as const;
-const foto = (especie: string, n: number) =>
-  especie === "gato" ? `https://cataas.com/cat?width=800&height=1000&n=${n}` : `https://placedog.net/800/1000?id=${n}`;
-
-const LARES: Lar[] = [
-  { nome: "Marina", whatsapp: "11900000001", cidade: "São Paulo", bairro: "Pinheiros", whatsappPublico: true },
-  { nome: "Carlos", whatsapp: "11900000002", cidade: "São Paulo", bairro: "Mooca", whatsappPublico: false },
-  { nome: "Juliana", whatsapp: "11900000003", cidade: "Osasco", bairro: "Centro", whatsappPublico: true },
-];
-
-type Mock = Partial<Animal> & Pick<Animal, "nome" | "especie" | "sexo" | "idade" | "porte" | "pelagem" | "status"> & { lar?: number };
-const ANIMAIS: Mock[] = [
-  { nome: "Thor", especie: "cao", sexo: "macho", idade: "adulto", porte: "G", pelagem: "Caramelo", status: "disponivel", lar: 0, contato: "lar", castrado: true, vacinado: true, vermifugado: true, convive: { criancas: "sim", caes: "sim", gatos: "nao_sei" }, descricao: "Resgatado numa avenida movimentada. Calmo, adora passeio e deita no pé de quem estiver por perto." },
-  { nome: "Mel", especie: "cao", sexo: "femea", idade: "filhote", porte: "P", pelagem: "Preto", status: "disponivel", lar: 1, vacinado: true, convive: { criancas: "sim", caes: "sim", gatos: "sim" }, descricao: "Brincalhona e curiosa. Ainda está aprendendo a fazer xixi no lugar certo." },
-  { nome: "Frajola", especie: "gato", sexo: "macho", idade: "adulto", porte: "M", pelagem: "Frajola", status: "disponivel", lar: 0, castrado: true, vacinado: true, vermifugado: true, fivFelv: true, convive: { criancas: "nao_sei", caes: "nao", gatos: "sim" }, descricao: "Independente, mas pede carinho na hora do café da manhã." },
-  { nome: "Pipoca", especie: "gato", sexo: "femea", idade: "filhote", porte: "P", pelagem: "Tricolor", status: "em_conversa", lar: 2, contato: "lar", vacinado: true, descricao: "Encontrada numa caixa com os irmãos. É a mais corajosa da ninhada." },
-  { nome: "Bidu", especie: "cao", sexo: "macho", idade: "idoso", porte: "M", pelagem: "Cinza", status: "disponivel", castrado: true, vacinado: true, vermifugado: true, cidade: "Guarulhos", bairro: "Vila Galvão", convive: { criancas: "sim", caes: "nao", gatos: "nao" }, descricao: "Senhorzinho tranquilo, quer um sofá e companhia. Toma remédio para o coração (barato)." },
-  { nome: "Luna", especie: "gato", sexo: "femea", idade: "adulto", porte: "M", pelagem: "Branco", status: "disponivel", lar: 2, castrado: true, vacinado: true, fivFelv: true, descricao: "Tem um olho de cada cor e um ronronar que dá para ouvir da sala." },
-  { nome: "Paçoca", especie: "cao", sexo: "femea", idade: "adulto", porte: "M", pelagem: "Malhado", status: "adotado", lar: 1, castrado: true, vacinado: true, vermifugado: true, descricao: "Foi adotada por uma família com quintal grande." },
-  { nome: "Biscoito", especie: "cao", sexo: "macho", idade: "filhote", porte: "P", pelagem: "Marrom", status: "pausado", lar: 0, descricao: "Em tratamento de sarna, logo volta para o site." },
-];
-
 export function DadosTeste() {
   const { user } = useAdmin();
   const [ocupado, setOcupado] = useState(false);
@@ -40,28 +19,20 @@ export function DadosTeste() {
     setOcupado(true);
     try {
       const lote = writeBatch(db);
-      const larIds = LARES.map((l) => {
+      const larIds = LARES_EXEMPLO.map((l) => {
         const ref = doc(collection(db, "lares"));
         lote.set(ref, { ...l, teste: true });
         return ref.id;
       });
 
       const ids: Record<string, string> = {};
-      ANIMAIS.forEach((m, n) => {
+      ANIMAIS_EXEMPLO.forEach((m, n) => {
         const ref = doc(collection(db, "animais"));
         ids[m.nome] = ref.id;
-        const slug = `${slugify(m.nome)}-teste`;
-        const { lar, ...resto } = m;
-        const a: Animal = {
-          ...animalVazio(user.email!.toLowerCase()),
-          ...resto,
-          slug,
-          larId: lar === undefined ? null : larIds[lar],
-          fotos: [0, 1].map((k) => ({ url: foto(m.especie, n * 2 + k + 1), og: foto(m.especie, n * 2 + k + 1) })),
-          fotoFinalFeliz: m.status === "adotado" ? foto(m.especie, 99) : null,
-        };
+        const a = animalDeExemplo(m, n, larIds, user.email!.toLowerCase());
+        a.slug = `${a.slug}-teste`;
         lote.set(ref, { ...a, teste: true });
-        lote.set(doc(db, "slugs", slug), { animalId: ref.id, teste: true });
+        lote.set(doc(db, "slugs", a.slug), { animalId: ref.id, teste: true });
       });
 
       const interessados: (Omit<Interessado, "animalId" | "anotacoes"> & { animal: string })[] = [
@@ -98,7 +69,7 @@ export function DadosTeste() {
 
       await lote.commit();
       avisarSite();
-      toast.success("Dados de teste criados: 8 animais, 3 lares, 7 interessados e 2 voluntários.");
+      toast.success(`Dados de teste criados: ${ANIMAIS_EXEMPLO.length} animais, ${LARES_EXEMPLO.length} lares, 7 interessados e 2 voluntários.`);
     } catch (e) {
       console.error(e);
       toast.error("Não deu para criar os dados de teste.");

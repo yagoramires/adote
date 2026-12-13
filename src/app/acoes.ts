@@ -5,6 +5,7 @@ import { checkBotId } from "botid/server";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { enviarEmail, urlSite } from "@/lib/email";
 import { adminDb } from "@/lib/firebase/admin";
+import { usandoFixture } from "@/lib/publico";
 import { formatarWhatsapp } from "@/lib/medidas";
 import type { Animal, Config } from "@/lib/tipos";
 import { eRobo, validarInteresse, validarVoluntario } from "@/lib/validacao";
@@ -39,6 +40,7 @@ export async function enviarInteresse(_: RespostaForm, form: FormData): Promise<
   const v = validarInteresse(form);
   if (!v.dados) return { erro: v.erro };
   const d = v.dados;
+  if (usandoFixture()) return { ok: true }; // dev sem chave: só confirma, nada é gravado
   const barrado = await barrar(form, d.whatsapp);
   if (barrado) return { erro: barrado };
 
@@ -90,6 +92,7 @@ export async function enviarVoluntario(_: RespostaForm, form: FormData): Promise
   const v = validarVoluntario(form);
   if (!v.dados) return { erro: v.erro };
   const d = v.dados;
+  if (usandoFixture()) return { ok: true }; // dev sem chave: só confirma, nada é gravado
   const barrado = await barrar(form, d.whatsapp);
   if (barrado) return { erro: barrado };
 
