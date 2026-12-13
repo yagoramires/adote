@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { EscolhaPelagem } from "@/components/quintal/escolha-pelagem";
 import { db } from "@/lib/firebase/client";
 import { apagarArquivos, enviarFoto, enviarFotoSimples, mensagemErroFoto } from "@/lib/fotos";
 import { slugify } from "@/lib/medidas";
@@ -22,7 +23,6 @@ import {
   ESPECIES,
   IDADES,
   MAX_FOTOS,
-  PELAGENS,
   PORTES,
   RACAS_SUGERIDAS,
   SEXOS,
@@ -178,19 +178,8 @@ export default function AnimalPage() {
         <Escolha rotulo="Sexo" opcoes={SEXOS} valor={a.sexo} onChange={(v) => set("sexo", v)} />
         <Escolha rotulo="Idade" opcoes={IDADES} valor={a.idade} onChange={(v) => set("idade", v)} />
         <Escolha rotulo="Porte" opcoes={PORTES} valor={a.porte} onChange={(v) => set("porte", v)} />
-        <Campo id="pelagem" rotulo="Pelagem">
-          <Select value={a.pelagem} onValueChange={(v) => v && set("pelagem", v)}>
-            <SelectTrigger id="pelagem">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PELAGENS.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {p}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <Campo id="pelagem" rotulo="Pelagem e visual 3D">
+          <EscolhaPelagem especie={a.especie} porte={a.porte} valor={a.pelagem} onChange={(v) => set("pelagem", v)} />
         </Campo>
       </Bloco>
 

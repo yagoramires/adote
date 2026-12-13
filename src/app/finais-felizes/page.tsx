@@ -1,7 +1,7 @@
 import { Heart } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Horizonte } from "@/components/horizonte";
+import { Rodape } from "@/components/publico/rodape";
 import { Cabecalho } from "@/components/publico/cabecalho";
 import { animaisAdotados } from "@/lib/publico";
 
@@ -14,7 +14,7 @@ export default async function FinaisFelizes() {
       <Cabecalho />
       <div className="mx-auto w-full max-w-5xl px-6 pt-14 pb-16">
         <h1 className="text-5xl sm:text-6xl">Finais felizes</h1>
-        <p className="mt-4 max-w-[52ch] text-lg text-muted-foreground">Quem já saiu do sítio e encontrou uma família.</p>
+        <p className="mt-4 max-w-[52ch] text-lg text-muted-foreground">Quem já saiu do quintal e encontrou uma família.</p>
         {adotados.length === 0 ? (
           <p className="mt-10 text-muted-foreground">Os primeiros finais felizes vão aparecer aqui.</p>
         ) : (
@@ -39,7 +39,7 @@ export default async function FinaisFelizes() {
           </ul>
         )}
       </div>
-      <Horizonte />
+      <Rodape mural={false} />
     </main>
   );
 }

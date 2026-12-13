@@ -19,7 +19,7 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
   ];
 
   return (
-    // Container query: a ficha cabe no card da lista, na página e no quadro estreito do sítio.
+    // Container query: a ficha cabe no card da lista, na página e no quadro estreito do quintal.
     <div className="@container">
     <article className="grid gap-8 @3xl:grid-cols-[1.1fr_1fr] @3xl:gap-10">
       {fotos.length > 0 && (
@@ -43,10 +43,10 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
           </p>
         ) : (
           a.status === "em_conversa" && (
-            <p className="inline-block rounded-full bg-ceu px-3 py-1 font-semibold">Em processo de adoção</p>
+            <p className="inline-block rounded-full bg-areia px-3 py-1 font-semibold text-[#7a3d0e] in-[.ludico]:bg-ceu in-[.ludico]:text-foreground">Em processo de adoção</p>
           )
         )}
-        <h1 className="mt-3 text-5xl @lg:text-6xl">{a.nome}</h1>
+        <h1 className="mt-3 text-5xl tracking-tight @lg:text-6xl">{a.nome}</h1>
         <p className="mt-2 text-lg">
           {resumo(a)}. {a.raca === "SRD" ? "Sem raça definida" : a.raca}, pelagem {a.pelagem.toLowerCase()}.
         </p>
@@ -59,7 +59,7 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
 
         {!adotado && (
           <>
-            <h2 className="mt-8 text-xl">Saúde</h2>
+            <h2 className="mt-8 border-t border-border pt-6 text-xl">Saúde</h2>
             <ul className="mt-3 flex flex-wrap gap-2">
               {saude.map((s) => (
                 <li
@@ -77,7 +77,7 @@ export function FichaAnimal({ animal: a }: { animal: AnimalPublico }) {
               ))}
             </ul>
 
-            <h2 className="mt-8 text-xl">Convive bem com</h2>
+            <h2 className="mt-8 border-t border-border pt-6 text-xl">Convive bem com</h2>
             <dl className="mt-3 grid max-w-xs grid-cols-[auto_1fr] gap-x-6 gap-y-1">
               {(
                 [

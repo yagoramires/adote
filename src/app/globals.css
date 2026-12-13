@@ -2,8 +2,44 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Paleta "sítio de manhã": capim, folha, menta, céu e o caramelo do vira-lata. */
+/* Paleta "Caramelo & tinta": creme, papel, tinta, caramelo e areia. */
 :root {
+  /* Os nomes antigos continuam (o site todo usa text-folha-escura, bg-menta…), com os valores novos. */
+  --creme: #f8f1e6;
+  --papel: #fffaf2;
+  --areia: #f3d9b1;
+  --capim: var(--creme);
+  --folha: #ad5218;
+  --folha-escura: #1e1a16;
+  --menta: var(--areia);
+  --ceu: var(--papel);
+  --caramelo: #d4702a;
+  --caramelo-escuro: #ad5218;
+  --tinta: #1e1a16;
+
+  --background: var(--creme);
+  --foreground: var(--tinta);
+  --card: var(--papel);
+  --card-foreground: var(--tinta);
+  --popover: var(--papel);
+  --popover-foreground: var(--tinta);
+  --primary: #ad5218;
+  --primary-foreground: #fff8ef;
+  --secondary: var(--areia);
+  --secondary-foreground: #7a3d0e;
+  --muted: #efe4d2;
+  --muted-foreground: #5e554b;
+  --accent: var(--areia);
+  --accent-foreground: var(--tinta);
+  --destructive: #b3402e;
+  --border: #1e1a1621;
+  --input: #1e1a1633;
+  --ring: var(--caramelo);
+  --radius: 0.25rem;
+}
+
+/* Paleta "quintal de manhã" e DynaPuff: o mundo 3D continua com a cara dele. */
+.ludico {
   --capim: #eef5e6;
   --folha: #2f6b4f;
   --folha-escura: #1f4d38;
@@ -32,6 +68,7 @@
   --input: #c6d8ba;
   --ring: var(--caramelo);
   --radius: 1rem;
+  --font-titulo: var(--font-ludica);
 }
 
 @theme inline {
@@ -61,6 +98,9 @@
   --color-ceu: var(--ceu);
   --color-caramelo: var(--caramelo);
   --color-caramelo-escuro: var(--caramelo-escuro);
+  --color-creme: var(--creme);
+  --color-papel: var(--papel);
+  --color-areia: var(--areia);
   --color-tinta: var(--tinta);
 
   --font-sans: var(--font-corpo);
@@ -93,7 +133,8 @@
   h1,
   h2,
   h3 {
-    font-family: var(--font-heading);
+    /* --font-titulo (e não --font-heading, fixado na raiz): o quintal troca para DynaPuff. */
+    font-family: var(--font-titulo);
     color: var(--folha-escura);
     line-height: 1.1;
     text-wrap: balance;

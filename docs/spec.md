@@ -4,7 +4,7 @@ Plataforma beneficente para adoção de cães e gatos resgatados. Nome provisór
 
 ## Produto
 
-- **Catálogo** dos animais disponíveis num **sítio 3D**, com **lista com filtros** (espécie, idade, porte, sexo) sempre a um toque.
+- **Catálogo** dos animais disponíveis num **quintal 3D**, com **lista com filtros** (espécie, idade, porte, sexo) sempre a um toque.
 - Menu fixo: **Ver em lista · Finais felizes · Ser lar temporário · Doar**.
 - Sem landing page: ao abrir, a pessoa escolhe o pet-avatar (cachorro ou gato) enquanto o 3D carrega, com uma frase curta sobre o projeto. A escolha fica salva no navegador (localStorage) e pode ser trocada pelo menu.
 - O 3D faz parte da v1 e é o charme do projeto. O site já fica utilizável (lista, cards, formulários) ao fim da etapa 4; quando divulgar é decisão da responsável.

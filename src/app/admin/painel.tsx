@@ -7,7 +7,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Horizonte } from "@/components/horizonte";
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,7 +57,7 @@ export function Painel({ children }: { children: React.ReactNode }) {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-8 gap-y-3 px-6 pt-8">
+      <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-8 gap-y-3 border-b-[1.5px] border-foreground px-6 pt-8 pb-4">
         <Marca />
         {pronto && (
           <Suspense>
@@ -107,8 +106,6 @@ export function Painel({ children }: { children: React.ReactNode }) {
           </AdminContexto.Provider>
         )}
       </div>
-
-      <Horizonte bicho={pronto ? "gato" : "cachorro"} />
     </main>
   );
 }

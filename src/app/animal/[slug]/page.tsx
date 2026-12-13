@@ -2,7 +2,7 @@ import { ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Horizonte } from "@/components/horizonte";
+import { Rodape } from "@/components/publico/rodape";
 import { Cabecalho } from "@/components/publico/cabecalho";
 import { FichaAnimal } from "@/components/publico/ficha-animal";
 import { animalPorSlug } from "@/lib/publico";
@@ -38,7 +38,7 @@ export default async function AnimalPagina({ params }: PageProps<"/animal/[slug]
           <ArrowLeft /> Ver outros bichinhos
         </Link>
       </div>
-      <Horizonte />
+      <Rodape />
     </main>
   );
 }

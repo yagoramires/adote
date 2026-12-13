@@ -68,9 +68,9 @@ function Cartao({ animal: a }: { animal: AnimalPublico }) {
     <Link
       href={`/animal/${a.slug}`}
       scroll={false}
-      className="group block rounded-3xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="group block overflow-hidden rounded-md border border-border bg-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
     >
-      <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-menta">
+      <div className="relative aspect-[4/5] overflow-hidden bg-areia">
         {a.fotos[0] ? (
           // eslint-disable-next-line @next/next/no-img-element -- foto já comprimida no upload
           <img
@@ -82,17 +82,19 @@ function Cartao({ animal: a }: { animal: AnimalPublico }) {
           <Icone weight="duotone" className="absolute inset-0 m-auto size-20 text-folha" />
         )}
         {a.status === "em_conversa" && (
-          <span className="absolute top-3 left-3 rounded-full bg-ceu px-3 py-1 text-sm font-semibold">
+          <span className="absolute top-3 left-3 rounded-full bg-areia px-3 py-1 text-sm font-semibold text-[#7a3d0e]">
             Em processo de adoção
           </span>
         )}
       </div>
-      <p className="mt-3 font-heading text-2xl text-folha-escura">{a.nome}</p>
-      <p className="text-muted-foreground">{resumo(a)}</p>
-      <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-        <MapPin weight="fill" className="size-4 text-caramelo-escuro" />
-        {a.bairro}, {a.cidade}
-      </p>
+      <div className="px-4 pt-3 pb-4">
+        <p className="font-heading text-2xl tracking-tight">{a.nome}</p>
+        <p className="text-muted-foreground">{resumo(a)}</p>
+        <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
+          <MapPin weight="fill" className="size-4 text-caramelo-escuro" />
+          {a.bairro}, {a.cidade}
+        </p>
+      </div>
     </Link>
   );
 }

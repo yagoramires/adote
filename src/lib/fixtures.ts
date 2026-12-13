@@ -2,9 +2,8 @@
 import { slugify } from "./medidas.ts";
 import { animalVazio, type Animal, type Config, type Lar } from "./tipos.ts";
 
-/** Foto de exemplo por número. shortcut: serviços públicos de placeholder, podem cair; trocar por fotos em /public se incomodar. */
-export const fotoExemplo = (especie: string, n: number) =>
-  especie === "gato" ? `https://cataas.com/cat?width=800&height=1000&n=${n}` : `https://placedog.net/800/1000?id=${(n % 230) + 1}`;
+/** Foto real com a pelagem do exemplo (Wikimedia Commons; créditos em public/exemplos/CREDITOS.md). */
+export const fotoExemplo = (slug: string) => `/exemplos/${slug}.webp`;
 
 export const LARES_EXEMPLO: Lar[] = [
   { nome: "Marina", whatsapp: "11900000001", cidade: "São Paulo", bairro: "Pinheiros", whatsappPublico: true },
@@ -31,15 +30,15 @@ export const ANIMAIS_EXEMPLO: Exemplo[] = [
 ];
 
 /** Animal completo a partir do exemplo; `larIds` liga o índice do lar ao id real (ou fictício). */
-export function animalDeExemplo(m: Exemplo, n: number, larIds: string[], responsavelEmail: string): Animal {
+export function animalDeExemplo(m: Exemplo, larIds: string[], responsavelEmail: string): Animal {
   const { lar, ...resto } = m;
   return {
     ...animalVazio(responsavelEmail),
     ...resto,
     slug: slugify(m.nome),
     larId: lar === undefined ? null : larIds[lar],
-    fotos: [1, 2].map((k) => ({ url: fotoExemplo(m.especie, n * 10 + k), og: fotoExemplo(m.especie, n * 10 + k) })),
-    fotoFinalFeliz: m.status === "adotado" ? fotoExemplo(m.especie, 999) : null,
+    fotos: [{ url: fotoExemplo(slugify(m.nome)), og: fotoExemplo(slugify(m.nome)) }],
+    fotoFinalFeliz: m.status === "adotado" ? fotoExemplo(`${slugify(m.nome)}-lar`) : null,
   };
 }
 
@@ -57,7 +56,7 @@ export function bancoDeExemplo() {
     textoLar: "",
   };
   return {
-    animais: ANIMAIS_EXEMPLO.map((m, n) => animalDeExemplo(m, n, larIds, email)),
+    animais: ANIMAIS_EXEMPLO.map((m) => animalDeExemplo(m, larIds, email)),
     lares: new Map(LARES_EXEMPLO.map((l, i) => [larIds[i], l])),
     admins: new Map([[email, { whatsapp: "11900000098" }]]),
     config,
