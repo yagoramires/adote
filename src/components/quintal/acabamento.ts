@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import { CAMPO_TERRENO } from "./gramado";
 
 const VARIAVEIS = `
   varying vec3 vPedaco;
@@ -31,6 +32,17 @@ const PEDRA = `
   diffuseColor.rgb += vec3(.13,.132,.071) * liquen;
 `;
 
+// Cada conjunto de pedras cobre vários triângulos. Assente cada vértice
+// na mesma superfície da grama, com até 2,5 cm de pedra acima do chão.
+const ASSENTAR_PEDRAS = `
+  vec3 ponto = (instanceMatrix * vec4(position, 1.)).xyz;
+  float escala = length(instanceMatrix[0].xyz);
+  float base = terreno(ponto.xz).x - max(0., uAltura * escala - .025);
+  float ajuste = base + position.y * escala - ponto.y;
+  // Converta a correção vertical do mundo para os eixos locais da instância.
+  transformed += ajuste * (vec3(0., 1., 0.) * mat3(instanceMatrix)) / (escala * escala);
+`;
+
 // O grão acompanha o material em metros. Cada instância varia sem trocar
 // a textura do kit nem criar um material por árvore ou pedra.
 export function acabamento(
@@ -38,18 +50,24 @@ export function acabamento(
   altura: number,
   grao: THREE.Texture,
   tempo: { value: number },
+  terreno?: THREE.DataTexture,
 ) {
   const copa = material.name === "Leaves_NormalTree";
   const madeira = material.name === "Bark_NormalTree";
-  material.customProgramCacheKey = () => material.name;
+  material.customProgramCacheKey = () => terreno ? "trilha-" + material.name : material.name;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uTime: tempo, uAltura: { value: altura }, uGrao: { value: grao } });
+    if (terreno) {
+      shader.uniforms.uCampo = { value: terreno };
+      shader.vertexShader = CAMPO_TERRENO + shader.vertexShader;
+    }
     shader.vertexShader = VARIAVEIS + "uniform float uTime, uAltura;\n" + shader.vertexShader
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vec2 centro = instanceMatrix[3].xz;
         vPedaco = position * length(instanceMatrix[0].xyz);
         vAltura = position.y / uAltura;
         vTom = fract(dot(centro, vec2(1.737, .583)));
+        ${terreno ? ASSENTAR_PEDRAS : ""}
         ${copa ? `
           float brisa = sin(uTime * 1.65 + centro.x + vPedaco.z * 1.6);
           float tremor = sin(uTime * 3.6 + dot(vPedaco, vec3(4.,1.5,3.)));
@@ -71,8 +89,6 @@ export function abrirVisao(
   shader: THREE.WebGLProgramParametersWithUniforms,
   pisada: { value: THREE.Vector4 },
   raio: number,
-  // Malhas mescladas guardam, em cada vértice, a origem (x, z) e o raio da sua peça.
-  porVertice = false,
 ) {
   shader.uniforms.uPisada = pisada;
   shader.uniforms.uRaio = { value: raio };
@@ -80,12 +96,8 @@ export function abrirVisao(
     uniform vec4 uPisada;
     uniform float uRaio;
     varying float vVisivel;
-    ${porVertice ? "attribute vec3 peca;" : ""}
   ` + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-    #if ${porVertice ? 1 : 0}
-      vec2 origem = peca.xy;
-      float limite = peca.z;
-    #elif defined(USE_INSTANCING)
+    #ifdef USE_INSTANCING
       vec2 origem = instanceMatrix[3].xz;
       float limite = uRaio * length(instanceMatrix[0].xyz);
     #else

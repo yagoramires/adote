@@ -3,6 +3,7 @@ import { Marca } from "@/components/marca";
 
 const LINKS = [
   { href: "/", rotulo: "Animais" },
+  { href: "/quintal", rotulo: "Quintal" },
   { href: "/finais-felizes", rotulo: "Finais felizes" },
   { href: "/lar-temporario", rotulo: "Ser lar temporário" },
   { href: "/doar", rotulo: "Doar" },

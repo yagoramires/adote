@@ -12,7 +12,9 @@ import { orientarNoPiso, piso } from "./terreno";
 const url = (nome: string) => `/modelos/natureza/${nome}.gltf`;
 for (const nome of LOTES.keys()) useGLTF.preload(url(nome));
 
-function Lote({ nome, pontos, tempo, pressao, grao }: Movimento & { grao: THREE.Texture; nome: string; pontos: Ponto[] }) {
+type Ambiente = Movimento & { mapa: THREE.DataTexture };
+
+function Lote({ nome, pontos, tempo, pressao, grao, mapa }: Ambiente & { grao: THREE.Texture; nome: string; pontos: Ponto[] }) {
   const { scene } = useGLTF(url(nome));
   const grupo = useRef<THREE.Group>(null);
   const grama = GRAMAS.includes(nome), arvore = ARVORES.includes(nome);
@@ -56,7 +58,7 @@ function Lote({ nome, pontos, tempo, pressao, grao }: Movimento & { grao: THREE.
             .replace("#include <normal_fragment_maps>", "normal *= faceDirection;");
         };
       } else if (arvore || rocha || calcamento || seixo) {
-        acabamento(material, caixa.max.y, grao, tempo);
+        acabamento(material, caixa.max.y, grao, tempo, calcamento ? mapa : undefined);
       }
       const raio = fatorRaio(nome) * medida;
       if (raio || nome === "Mushroom_Laetiporus") {
@@ -78,9 +80,7 @@ function Lote({ nome, pontos, tempo, pressao, grao }: Movimento & { grao: THREE.
       objeto.scale.setScalar(escala);
       if (calcamento || seixo || rocha) {
         objeto.quaternion.copy(orientarNoPiso(x, z, tamanho / 2, giro));
-        // Deixe no máximo 2,5 cm do calçamento acima da trilha.
-        const espessura = escala * caixa.max.y;
-        if (!rocha) objeto.position.y -= seixo ? espessura * 0.18 : Math.max(0, espessura - 0.025);
+        if (seixo) objeto.position.y -= escala * caixa.max.y * 0.18;
       } else {
         objeto.rotation.set(0, giro, 0);
       }
@@ -89,7 +89,7 @@ function Lote({ nome, pontos, tempo, pressao, grao }: Movimento & { grao: THREE.
       return objeto.matrix.clone();
     });
     return { malhas, matrizes };
-  }, [scene, nome, arvore, rocha, calcamento, seixo, grama, tempo, pressao, grao, pontos]);
+  }, [scene, nome, arvore, rocha, calcamento, seixo, grama, tempo, pressao, grao, mapa, pontos]);
 
   useEffect(() => () => malhas.forEach(m => m.material.dispose()), [malhas]);
 
@@ -118,8 +118,8 @@ function Lote({ nome, pontos, tempo, pressao, grao }: Movimento & { grao: THREE.
   );
 }
 
-export function Natureza({ tempo, pressao }: Movimento) {
+export function Natureza({ tempo, pressao, mapa }: Ambiente) {
   const grao = useMemo(() => criarGrao(), []);
   useEffect(() => () => grao.dispose(), [grao]);
-  return Array.from(LOTES, ([nome, pontos]) => <Lote key={nome} nome={nome} pontos={pontos} tempo={tempo} pressao={pressao} grao={grao} />);
+  return Array.from(LOTES, ([nome, pontos]) => <Lote key={nome} nome={nome} pontos={pontos} tempo={tempo} pressao={pressao} grao={grao} mapa={mapa} />);
 }

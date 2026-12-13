@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mover, obstaculos, RAIO_AVATAR, rota } from "./colisao.ts";
+import { corpoPet, mover, obstaculosFixos, RAIO_AVATAR, rota } from "./colisao.ts";
+import { OBSTACULOS } from "./vila.ts";
 import { ARVORES, LOTES, ROCHAS } from "./distribuicao.ts";
-import { pontoDeEncontro, VAGAS } from "./terreno.ts";
-import { MOINHO, OBSTACULOS } from "./vila.ts";
+import { INICIOS, MOINHO, pontoDeEncontro, vagasDoCercado } from "./terreno.ts";
 
 const inicio = { x: 0, z: 4 };
 const pedra = { x: 0, z: 0, raio: 0.8 };
@@ -34,10 +34,10 @@ test("o movimento diagonal desliza pela lateral e respeita o segundo obstáculo"
   assert.equal(fim.z, 1);
 });
 
-test("troncos, rochas, moinho e casas têm colisão e o calçamento não interrompe a trilha", () => {
-  const objetos = obstaculos([]);
+test("troncos, rochas e construções têm colisão fixa e o calçamento não interrompe a trilha", () => {
+  const objetos = obstaculosFixos();
   assert.ok(objetos.some(o => o.x === MOINHO.x && o.z === MOINHO.z && o.raio === MOINHO.raio));
-  assert.ok(OBSTACULOS.every(o => objetos.includes(o)));
+  assert.equal(objetos.length, OBSTACULOS.length + [...ARVORES, ...ROCHAS].reduce((n, nome) => n + LOTES.get(nome)!.length, 0));
   for (const nome of [...ARVORES, ...ROCHAS]) {
     for (const { x, z } of LOTES.get(nome)!) {
       assert.ok(objetos.some(o => o.x === x && o.z === z && o.raio > 0));
@@ -57,9 +57,8 @@ test("um clique além do obstáculo gera um desvio e um clique dentro para na bo
 });
 
 test("os dois avatares chegam a todas as vagas ocupadas sem atravessar os pets nem o cenário", () => {
-  const pets = (["cao", "gato"] as const).flatMap(especie =>
-    VAGAS[especie].map(([x, z, giro]) => ({ especie, x, z, giro, porte: "G" as const })));
-  const objetos = obstaculos(pets);
+  const pets = vagasDoCercado(12).map(([x, z, giro]) => ({ especie: "cao" as const, x, z, giro, porte: "G" as const }));
+  const objetos = [...obstaculosFixos(), ...pets.flatMap(p => corpoPet(p).discos)];
   for (const raio of Object.values(RAIO_AVATAR)) {
     for (const pet of pets) {
       const [x, z] = pontoDeEncontro(pet.x, pet.z, pet.giro);
@@ -71,5 +70,20 @@ test("os dois avatares chegam a todas as vagas ocupadas sem atravessar os pets n
       }
       assert.ok(Math.hypot(p.x - x, p.z - z) < 1e-6);
     }
+  }
+});
+
+test("a vaga deixa de bloquear a passagem quando o pet se move", () => {
+  const corpo = corpoPet({ x: 0, z: 0, giro: 0, porte: "G", especie: "cao" });
+  assert.ok(mover(inicio, 0, -5, RAIO_AVATAR.cao, corpo.discos).z > 0);
+  corpo.atualizar({ x: 2, z: 0, giro: Math.PI / 2 });
+  assert.equal(mover(inicio, 0, -5, RAIO_AVATAR.cao, corpo.discos).z, -1);
+  assert.ok(mover({ x: 2, z: 4 }, 0, -5, RAIO_AVATAR.cao, corpo.discos).z > 0);
+});
+
+test("a praia, o mirante e o cume continuam acessíveis a partir do vale", () => {
+  const fixos = obstaculosFixos();
+  for (const [x, z] of [INICIOS.praia, INICIOS.mirante, [MOINHO.x, MOINHO.z + MOINHO.raio + 1]]) {
+    assert.deepEqual(rota(inicio, { x, z }, RAIO_AVATAR.cao, fixos).at(-1), { x, z });
   }
 });

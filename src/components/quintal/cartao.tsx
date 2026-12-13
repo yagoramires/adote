@@ -72,7 +72,41 @@ export function CartaoNoMundo({ pet, oculto, abrir }: { pet: PetDoCartao; oculto
   );
 }
 
-const vidro = "inline-flex h-11 items-center gap-2 rounded-full border border-caramelo/80 bg-[rgba(14,16,22,.4)] px-4 text-sm text-white shadow-[inset_0_1px_.5px_rgba(255,255,255,.5)] backdrop-blur-md transition-colors hover:bg-[rgba(14,16,22,.6)] focus-visible:ring-3 focus-visible:ring-caramelo focus-visible:outline-none";
+// Mesmo quadro dos pets, na porta de cada casa. É um <a> comum porque o
+// <Html> do drei monta outra raiz React, sem o contexto do roteador.
+// foco: posição horizontal do bicho na foto, já que o card é bem mais estreito que ela.
+export function CartaoCasa({ titulo, chamada, href, foto, foco }: { titulo: string; chamada: string; href: string; foto: string; foco: string }) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.animate(
+      [{ opacity: 0, translate: "0 8px", filter: "blur(12px)" }, { opacity: 1, translate: "0 0", filter: "blur(0)" }],
+      { duration: 680, easing: SAIDA, fill: "backwards" },
+    );
+  }, []);
+  return (
+    <a
+      ref={ref}
+      href={href}
+      data-casa={href}
+      className={cn(
+        "group relative block aspect-[396/705] h-[min(270px,34dvh)] rounded-[2px] bg-folha-escura shadow-xl ring-1 ring-black/50",
+        "transition-transform duration-300 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-caramelo",
+      )}
+    >
+      <span className="absolute inset-0 overflow-hidden rounded-[2px]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- o <Html> do drei fica fora do next/image */}
+        <img src={foto} alt="" draggable={false} style={{ objectPosition: `${foco} 50%` }} className="absolute inset-0 size-full object-cover" />
+        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2 pt-6 pb-2 text-left">
+          <span className="block font-heading text-lg leading-tight text-white">{titulo}</span>
+          <span className="text-[11px] tracking-wide text-white/80 uppercase">{chamada}</span>
+        </span>
+      </span>
+      <Cantoneiras />
+    </a>
+  );
+}
+
+const vidro ="inline-flex h-11 items-center gap-2 rounded-full border border-caramelo/80 bg-[rgba(14,16,22,.4)] px-4 text-sm text-white shadow-[inset_0_1px_.5px_rgba(255,255,255,.5)] backdrop-blur-md transition-colors hover:bg-[rgba(14,16,22,.6)] focus-visible:ring-3 focus-visible:ring-caramelo focus-visible:outline-none";
 
 // O quadro voa do card no mundo até o centro (FLIP) e volta ao fechar.
 export function HistoriaPet({ pet, origem, aoSair, aoFechar }: {

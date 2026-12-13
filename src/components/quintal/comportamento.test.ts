@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CASINHA, proximaAcao, pontoNoCercado, sementeira } from "./comportamento.ts";
-import { CERCADO } from "./terreno.ts";
+import { proximaAcao, pontoNaClareira, sementeira } from "./comportamento.ts";
+import { vagasDoCercado, andavel } from "./terreno.ts";
 
 test("os pets variam as ações e não repetem a anterior", () => {
   const sorte = sementeira(7);
@@ -18,11 +18,17 @@ test("os pets variam as ações e não repetem a anterior", () => {
   }
 });
 
-test("os destinos ficam dentro do cercadinho e fora da casinha", () => {
+test("os passeios ficam na clareira e evitam os outros pets", () => {
   const sorte = sementeira(3);
-  for (let i = 0; i < 300; i++) {
-    const { x, z } = pontoNoCercado(sorte, [{ x: 0, z: 0 }]);
-    assert.ok(Math.abs(x) < CERCADO.largura / 2 - 0.5 && Math.abs(z) < CERCADO.fundo / 2 - 0.5);
-    assert.ok(Math.hypot(x - CASINHA.x, z - CASINHA.z) >= CASINHA.raio);
+  for (const [x, z] of vagasDoCercado(12)) {
+    const vizinho = { x: x + 1, z };
+    assert.ok(pontoNaClareira(sorte, { x, z }, []));
+    for (let i = 0; i < 100; i++) {
+      const alvo = pontoNaClareira(sorte, { x, z }, [vizinho]);
+      if (!alvo) continue;
+      assert.ok(andavel(alvo.x, alvo.z));
+      assert.ok(Math.hypot(alvo.x - x, alvo.z - z) <= 1.1);
+      assert.ok(Math.hypot(alvo.x - vizinho.x, alvo.z - vizinho.z) >= 1.2);
+    }
   }
 });

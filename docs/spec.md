@@ -27,7 +27,9 @@ Plataforma beneficente para adoção de cães e gatos resgatados. Nome provisór
   - computador: clique + WASD/setas;
   - a câmera segue o pet de cima, inclinada, e nunca gira.
 - **Animais para adoção**: **um modelo base low-poly por espécie** (CC0, ex.: Quaternius/Kenney), com **escala pelo porte (P/M/G)** e **cor/textura pela pelagem**, e animações leves (dormindo, abanando o rabo, andando). Se não houver modelo CC0 com as animações, ajustar um modelo base (não modelar do zero).
-- **Posicionamento**: áreas fixas por espécie (gatos, cães) com vagas pré-definidas, preenchidas automaticamente por ordem de cadastro. Vagas vazias ganham decoração. Quando faltar vaga, aparece um aviso "+N na lista" no mapa.
+- **Posicionamento**. O visitante começa de frente para o celeiro aberto. Todos os cães e gatos disponíveis ou em conversa compartilham o cercado de 22 × 14 m, com espaço livre no centro para a passagem do visitante. As vagas se ajustam à quantidade de animais. As três casas ficam ao fundo e o catavento permanece na montanha.
+- **Escala**. Uma unidade do mapa vale um metro. O celeiro mede aproximadamente 10,5 × 11,3 m e tem 8,65 m de altura. O enquadramento inicial se adapta à tela sem alterar a escala das construções ou dos pets.
+- As construções usam as cores e os materiais do catálogo de modelos. A trilha de pedrinhas entra pelo portão da frente e se divide entre os pets. A saída esquerda leva à casa de pedra e ao sobrado. A direita leva à casa com varanda e sobe até o catavento. O chão do celeiro é de terra batida.
 - Perto de um animal aparece um balão com o nome; tocar no balão ou no animal abre o card.
 - Os dados dos animais chegam ao 3D como props vindas do servidor (o navegador não lê o Firestore).
 - **Desempenho**:

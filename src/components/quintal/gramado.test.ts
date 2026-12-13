@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { criarGrama, criarTerreno } from "./gramado.ts";
-import { DIVISOES, LADO, piso, VAGAS } from "./terreno.ts";
+import { DIVISOES, INICIOS, LADO, MOINHO, piso, vagasDoCercado } from "./terreno.ts";
 
 test("as raízes da grama e as patas seguem os mesmos triângulos do relevo", () => {
   const { geo, mapa } = criarTerreno();
@@ -11,7 +11,7 @@ test("as raízes da grama e as patas seguem os mesmos triângulos do relevo", ()
   assert.equal(data, geo.attributes.campo.array);
   const y = (i: number, j: number) => data[(j * width + i) * 4];
 
-  for (const [x, z] of [[0, 4], ...VAGAS.cao, ...VAGAS.gato, [21, -34], [-30, -32], [0.1, -1.3]]) {
+  for (const [x, z] of [...Object.values(INICIOS), ...vagasDoCercado(12), [MOINHO.x, MOINHO.z], [0.1, -1.3]]) {
     const u = (x / LADO + 0.5) * DIVISOES, v = (z / LADO + 0.5) * DIVISOES;
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
     const raiz = a + b <= 1

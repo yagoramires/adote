@@ -40,7 +40,7 @@ export function criarPressao(objetos: Disco[]) {
     fixos.marcar(x, z, raio * 0.86, Math.min(0.33, raio * 0.45 + 0.08));
   }
   for (const [nome, pontos] of LOTES) {
-    if (!nome.startsWith("RockPath_") && !nome.startsWith("Pebble_") && nome !== "Mushroom_Common") continue;
+    if (!nome.startsWith("RockPath_") && !nome.startsWith("Pebble_")) continue;
     for (const p of pontos) fixos.marcar(p.x, p.z, p.tamanho * 0.4, 0.09);
   }
 
@@ -66,6 +66,7 @@ export function criarPressao(objetos: Disco[]) {
   }
 
   return {
+    visitante: { value: new THREE.Vector3() },
     uniformes: {
       uFixos: { value: fixos.mapa },
       uMarcas: { value: marcas.mapa },

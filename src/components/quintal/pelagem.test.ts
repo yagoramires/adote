@@ -5,7 +5,7 @@ import { Box3, SkinnedMesh, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { pelagemDe, prepararPelo } from "./pelagem.ts";
 
-test("o cadastro escolhe a pelagem dos pets nos cercados", () => {
+test("o cadastro escolhe a pelagem dos pets na clareira", () => {
   assert.equal(pelagemDe("cao", "thor", "Caramelo").nome, "caramelo");
   assert.equal(pelagemDe("cao", "amora", "Tigrado").nome, "rajado");
   assert.equal(pelagemDe("gato", "frajola", "Frajola").nome, "frajola");

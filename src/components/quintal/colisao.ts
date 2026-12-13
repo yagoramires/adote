@@ -19,27 +19,29 @@ export function fatorRaio(nome: string) {
   return ROCHAS.includes(nome) ? 0.53 : 0;
 }
 
-export function obstaculos(pets: Pet[]): Disco[] {
+export function obstaculosFixos(): Disco[] {
   const lista: Disco[] = [...OBSTACULOS];
   for (const [nome, pontos] of LOTES) {
     const fator = fatorRaio(nome);
     if (!fator) continue;
     for (const { x, z, tamanho } of pontos) lista.push({ x, z, raio: tamanho * fator });
   }
-  for (const pet of pets) {
-    const { altura } = medidasPet(pet.especie, pet.porte);
-    const giro = pet.giro;
-    // Três discos acompanham a orientação e o comprimento do corpo.
-    for (const parte of [-0.4, 0, 0.46]) {
-      const offset = parte * altura;
-      lista.push({
-        x: pet.x + Math.sin(giro) * offset,
-        z: pet.z + Math.cos(giro) * offset,
-        raio: altura * (pet.especie === "cao" ? 0.33 : 0.23),
-      });
+  return lista;
+}
+
+// Os três discos se movem com o pet. O visitante pode cruzar uma vaga vazia.
+export function corpoPet(pet: Pet) {
+  const { altura } = medidasPet(pet.especie, pet.porte);
+  const raio = altura * (pet.especie === "cao" ? 0.33 : 0.23);
+  const discos = [-0.4, 0, 0.46].map(parte => ({ x: 0, z: 0, raio, offset: parte * altura }));
+  function atualizar({ x, z, giro }: Posicao & { giro: number }) {
+    for (const d of discos) {
+      d.x = x + Math.sin(giro) * d.offset;
+      d.z = z + Math.cos(giro) * d.offset;
     }
   }
-  return lista;
+  atualizar(pet);
+  return { discos, centro: discos[1], atualizar };
 }
 
 // Primeiro impacto ao longo do segmento inteiro, inclusive em quadros demorados.
