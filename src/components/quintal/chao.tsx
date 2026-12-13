@@ -2,11 +2,14 @@ import { type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { Litoral } from "./litoral";
-import { criarGrao, criarGrama, criarTerreno, LAMINAS, SOLO, type Movimento } from "./gramado";
+import { criarGrao, criarGrama, type criarTerreno, LAMINAS, SOLO, type Movimento } from "./gramado";
 
-export function Chao({ tempo, pressao, aoClicar }: Movimento & { aoClicar: (p: THREE.Vector3) => void }) {
-  const { geo, mapa, grao, grama, solo, folhas } = useMemo(() => {
-    const { geo, mapa } = criarTerreno();
+export function Chao({ tempo, pressao, terreno, aoClicar }: Movimento & {
+  terreno: ReturnType<typeof criarTerreno>;
+  aoClicar: (p: THREE.Vector3) => void;
+}) {
+  const { geo, mapa } = terreno;
+  const { grao, grama, solo, folhas } = useMemo(() => {
     const grao = criarGrao();
     const grama = criarGrama();
     const comuns = { ...pressao.uniformes, uGrao: { value: grao } };
@@ -34,13 +37,10 @@ export function Chao({ tempo, pressao, aoClicar }: Movimento & { aoClicar: (p: T
         .replace("#include <color_fragment>", "diffuseColor.rgb = vFolha;")
         .replace("#include <normal_fragment_maps>", "normal *= faceDirection;");
     };
-    return { geo, mapa, grao, grama, solo, folhas };
-  }, [tempo, pressao]);
+    return { grao, grama, solo, folhas };
+  }, [tempo, pressao, mapa]);
 
-  useEffect(() => () => {
-    mapa.dispose();
-    grao.dispose();
-  }, [mapa, grao]);
+  useEffect(() => () => grao.dispose(), [grao]);
 
   return (
     <>

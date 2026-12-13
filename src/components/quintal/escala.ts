@@ -20,7 +20,7 @@ const PASSOS: Record<Especie, Record<Marcha, number>> = {
   gato: { Walking: 2.65, Trote: 3.8, Correr: 4.9 },
 };
 
-// m/s no porte M. Os pets passeiam no cercado; o avatar trota e corre com Shift.
+// m/s no porte M. Os pets passeiam na clareira; o avatar trota e corre com Shift.
 export const VELOCIDADES: Record<Especie, Record<Marcha, number>> = {
   cao: { Walking: 0.75, Trote: 1.9, Correr: 4.2 },
   gato: { Walking: 0.42, Trote: 1.3, Correr: 2.8 },

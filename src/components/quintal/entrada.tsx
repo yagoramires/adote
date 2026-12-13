@@ -6,14 +6,14 @@ import { cn } from "@/lib/utils";
 
 export type Especie = "cao" | "gato";
 
-// Retratos e fundo renderizados do próprio vale (fundo transparente nos retratos).
+// Retratos e fundo renderizados do próprio vale.
 const OPCOES = [
   { especie: "cao", nome: "Cachorro", foto: "/ambiente/companheiro-cao.webp" },
   { especie: "gato", nome: "Gato", foto: "/ambiente/companheiro-gato.webp" },
 ] as const;
 
-// Tela de entrada renderizada no servidor: aparece no primeiro quadro, antes
-// do pacote 3D chegar, e cobre a cena até ela desenhar o primeiro quadro.
+// A entrada aparece antes do pacote 3D e cobre a cena até o primeiro quadro
+// completo e a escolha do companheiro.
 export function Entrada({
   especie,
   escolher,
@@ -42,7 +42,7 @@ export function Entrada({
       aria-labelledby="entrada-titulo"
       aria-hidden={!aberta}
       className={cn(
-        // O fundo vai até atrás das barras; o cartão fica centrado na área visível.
+        // O fundo vai até atrás das barras e o cartão fica centrado na área visível.
         "absolute inset-0 z-10 flex items-center justify-center overflow-hidden bg-[#8fcdf0] px-4 pb-[calc(100lvh-100dvh)]",
         "transition-[opacity,visibility] duration-500 motion-reduce:transition-none",
         !aberta && "invisible opacity-0",
@@ -52,13 +52,13 @@ export function Entrada({
         src="/ambiente/entrada.webp"
         alt=""
         fill
-        priority
+        preload
         sizes="100vw"
         className="object-cover object-[50%_40%]"
       />
       <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-black/25" />
 
-      <div className="relative flex w-full max-w-lg flex-col items-center gap-6 rounded-[2rem] bg-white/75 px-6 py-8 text-center shadow-xl ring-1 ring-white/60 backdrop-blur-md sm:gap-7 sm:px-10">
+      <div className="relative flex max-h-[96dvh] w-full max-w-lg flex-col items-center gap-6 overflow-y-auto rounded-[2rem] bg-white/75 px-6 py-8 text-center shadow-xl ring-1 ring-white/60 backdrop-blur-md sm:gap-7 sm:px-10">
         <Marca />
         <div className="space-y-2">
           <h1
@@ -73,7 +73,7 @@ export function Entrada({
           </p>
         </div>
 
-        <div className="flex gap-4">
+        <div className="flex w-full justify-center gap-4">
           {OPCOES.map(({ especie: opcao, nome, foto }) => (
             <button
               key={opcao}
@@ -91,7 +91,7 @@ export function Entrada({
                 alt=""
                 width={320}
                 height={320}
-                priority
+                loading="eager"
                 className="size-24 object-contain sm:size-32"
               />
               {nome}

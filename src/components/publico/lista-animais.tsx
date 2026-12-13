@@ -2,7 +2,7 @@
 
 import { Cat, Dog, MapPin } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { AnimalPublico } from "@/lib/publico";
 import { resumo } from "@/lib/textos";
@@ -18,6 +18,12 @@ const FILTROS: { chave: Filtro; rotulo: string; opcoes: Record<string, string> }
 
 export function ListaAnimais({ animais }: { animais: AnimalPublico[] }) {
   const [filtros, setFiltros] = useState<Partial<Record<Filtro, string>>>({});
+  // Os galinheiros do quintal chegam com /?especie=gato. Lido no cliente para a página seguir estática.
+  useEffect(() => {
+    const especie = new URLSearchParams(location.search).get("especie");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- só existe depois da hidratação
+    if (especie && especie in ESPECIES) setFiltros({ especie });
+  }, []);
   const visiveis = animais.filter((a) => FILTROS.every(({ chave }) => !filtros[chave] || a[chave] === filtros[chave]));
 
   return (

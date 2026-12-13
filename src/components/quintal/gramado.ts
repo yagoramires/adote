@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PISADA, type Pressao } from "./pressao.ts";
 import { aleatorio } from "./distribuicao.ts";
-import { AREIA, DIVISOES, LADO, altura, distanciaTrilha, ruido } from "./terreno.ts";
+import { AREIA, CELEIRO, DIVISOES, LADO, altura, distanciaTrilha, ruido } from "./terreno.ts";
 
 export type Movimento = { tempo: { value: number }; pressao: Pressao };
 
@@ -11,11 +11,14 @@ export function criarTerreno() {
   const geo = new THREE.PlaneGeometry(LADO, LADO, DIVISOES, DIVISOES).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const dados = new Float32Array(pos.count * 4);
+
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), y = altura(x, z);
     pos.setY(i, y);
     dados[i * 4] = y;
-    dados[i * 4 + 1] = distanciaTrilha(x, z) + (ruido(x * 0.85, z * 0.85) - 0.5) * 0.45;
+    // Dentro do celeiro fica só a terra batida, sem capim.
+    const baia = Math.max(Math.abs(x - CELEIRO.x), Math.abs(z - CELEIRO.z)) - 4.45;
+    dados[i * 4 + 1] = Math.min(distanciaTrilha(x, z), baia) + (ruido(x * 0.85, z * 0.85) - 0.5) * 0.45;
     dados[i * 4 + 2] = ruido(x * 0.16, z * 0.16) * 0.6 + ruido(x * 0.54, z * 0.54) * 0.4;
     dados[i * 4 + 3] = Math.hypot(altura(x + 0.5, z) - y, altura(x, z + 0.5) - y) * 2;
   }

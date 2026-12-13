@@ -5,7 +5,7 @@ import { AnimationMixer, Box3, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ARVORES, GRAMAS, LOTES } from "./distribuicao.ts";
 import { ALTURA_OMBROS, medidasPet } from "./escala.ts";
-import { VAGAS, andavel, piso, pontoDeEncontro } from "./terreno.ts";
+import { vagasDoCercado, andavel, piso, pontoDeEncontro } from "./terreno.ts";
 
 test("a escala progride por porte e respeita a altura de cada espécie", () => {
   for (const especie of ["cao", "gato"] as const) {
@@ -51,10 +51,13 @@ test("mesmo com a cauda levantada, o gato G é menor que o cão M nos dois clipe
   assert.ok(gato.y < 0.47 && cao.y > 0.6 && cao.y < 0.7);
 });
 
-test("os 34 modelos de natureza aparecem no mapa com medidas em metros", () => {
+test("a natureza usa só os 23 modelos escolhidos, com medidas em metros", () => {
   const arquivos = readdirSync("public/modelos/natureza").filter(f => f.endsWith(".gltf"));
-  assert.equal(LOTES.size, 34);
-  assert.deepEqual(arquivos.sort(), [...LOTES.keys()].map(n => n + ".gltf").sort());
+  assert.equal(LOTES.size, 23);
+  const escolhidos = arquivos.filter(f =>
+    !f.startsWith("Mushroom_") && (!f.startsWith("Pebble_Square_") || f === "Pebble_Square_2.gltf") &&
+    (!f.startsWith("RockPath_Square_") || f === "RockPath_Square_Small_1.gltf"));
+  assert.deepEqual(escolhidos.sort(), [...LOTES.keys()].map(n => n + ".gltf").sort());
   for (const [nome, pontos] of LOTES) {
     assert.ok(pontos.length > 0);
     for (const { tamanho } of pontos) {
@@ -68,7 +71,7 @@ test("os 34 modelos de natureza aparecem no mapa com medidas em metros", () => {
 });
 
 test("as vagas ficam em terra e têm espaço para o avatar se aproximar", () => {
-  for (const [x, z, giro] of [...VAGAS.cao, ...VAGAS.gato]) {
+  for (const [x, z, giro] of vagasDoCercado(12)) {
     assert.ok(andavel(x, z));
     assert.ok(andavel(...pontoDeEncontro(x, z, giro)));
     assert.ok(Math.abs(piso(x, z - 0.5) - piso(x, z + 0.5)) < 0.4);

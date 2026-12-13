@@ -1,4 +1,4 @@
-import { AREIA, VAGAS, centroTrilha, distanciaTrilha, piso } from "./terreno.ts";
+import { AREIA, CERCADO, ESCALA_ILHA, INICIOS, TRILHAS, distanciaTrilha, piso } from "./terreno.ts";
 import { LIVRE_DE_CONSTRUCOES } from "./vila.ts";
 
 export const ARVORES = ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_5"];
@@ -6,9 +6,9 @@ export const GRAMAS = ["Grass_Common_Short", "Grass_Common_Tall", "Grass_Wispy_S
 export const ROCHAS = ["Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3"];
 const SEIXOS = [
   ...Array.from({ length: 5 }, (_, i) => `Pebble_Round_${i + 1}`),
-  ...Array.from({ length: 6 }, (_, i) => `Pebble_Square_${i + 1}`),
+  "Pebble_Square_2",
 ];
-const PISOS = ["Small_1", "Thin", "Small_2", "Wide", "Small_3"];
+const PEDRAS = ["Small_1", "Thin", "Small_2", "Wide", "Small_3"];
 
 export function aleatorio(semente: number) {
   return () => ((semente = (semente * 16807) % 2147483647) - 1) / 2147483646;
@@ -27,79 +27,75 @@ function distribuir() {
     lotes.set(nome, pontos);
   }
 
-  const vagas = [...VAGAS.cao, ...VAGAS.gato, [0, 4]];
-  // Fora das vagas dos pets e das casas, celeiros e cercados.
+  const inicios = Object.values(INICIOS);
+  const noPasto = (x: number, z: number) =>
+    Math.abs(x) < CERCADO.lado + 1.5 && z > CERCADO.fundo - 1.5 && z < CERCADO.frente + 1.5;
   const livre = (x: number, z: number, raio: number) =>
-    vagas.every(([vx, vz]) => (vx - x) ** 2 + (vz - z) ** 2 > raio ** 2) && LIVRE_DE_CONSTRUCOES(x, z, raio / 4);
+    inicios.every(([vx, vz]) => (vx - x) ** 2 + (vz - z) ** 2 > raio ** 2) &&
+    LIVRE_DE_CONSTRUCOES(x, z, raio / 2);
 
-  function arvore(i: number, x: number, z: number, altura: number) {
-    incluir(ARVORES[i % ARVORES.length], x, z, altura);
-    // O Laetiporus cresce na madeira. Encaixe a base no lado frontal do tronco.
-    if (i % 3 === 0) incluir("Mushroom_Laetiporus", x, z + altura * 0.043, 0.16 + r() * 0.08, 0, 0.38 + r() * 0.42);
-    for (let k = 0; k < 3; k++) {
-      incluir("Mushroom_Common", x + r() * 0.8 - 0.4, z + 0.7 + r() * 0.55, 0.1 + r() * 0.08);
-    }
-  }
-
-  arvore(0, -6.7, -0.7, 6.5);
-  arvore(1, 7.2, -1.5, 7.2);
-  arvore(2, -30, -32, 10.5);
-  for (let i = 0, tentativa = 0; i < 32 && tentativa < 300; tentativa++) {
-    const x = (r() - 0.5) * 110, z = (r() - 0.5) * 100;
+  // Árvores emolduram as saídas, sem encobrir o celeiro e as casas.
+  incluir(ARVORES[0], -14.6, 1.8, 7.2);
+  incluir(ARVORES[1], 14.8, 2.4, 7.8);
+  incluir(ARVORES[2], -19.4, -21, 9.5);
+  incluir(ARVORES[3], 15.8, -18.6, 7.1);
+  // A quantidade de árvores e rochas acompanha a área da ilha.
+  const area = ESCALA_ILHA ** 2;
+  for (let i = 0, tentativa = 0; i < Math.round(32 * area) && tentativa < 300; tentativa++) {
+    const x = (r() - 0.5) * 110 * ESCALA_ILHA, z = (r() - 0.5) * 100 * ESCALA_ILHA;
     if (piso(x, z) < AREIA + 0.5 || distanciaTrilha(x, z) < 3 || !livre(x, z, 5)) continue;
-    if (Math.abs(x) < 10 && z > -18 && z < 16) continue;
-    arvore(i++, x, z, 6 + r() * 4);
+    if (noPasto(x, z) || (Math.abs(x) < 22 && z < 0 && z > -19)) continue;
+    incluir(ARVORES[i++ % ARVORES.length], x, z, 6 + r() * 4);
   }
 
-  for (let i = 0, tentativa = 0; i < 42 && tentativa < 300; tentativa++) {
-    const x = (r() - 0.5) * 115, z = (r() - 0.5) * 100;
-    if (piso(x, z) < 0.15 || distanciaTrilha(x, z) < 2 || !livre(x, z, 2.5)) continue;
+  for (let i = 0, tentativa = 0; i < Math.round(42 * area) && tentativa < 300; tentativa++) {
+    const x = (r() - 0.5) * 115 * ESCALA_ILHA, z = (r() - 0.5) * 100 * ESCALA_ILHA;
+    if (noPasto(x, z) || piso(x, z) < 0.3 || distanciaTrilha(x, z) < 2 || !livre(x, z, 3)) continue;
     incluir(ROCHAS[i++ % ROCHAS.length], x, z, 0.65 + r() * 1.15, r() * 6, -0.08);
   }
 
   // Cada glTF RockPath já contém várias pedras. Separe os conjuntos ao
   // longo da curva, com seixos menores nas duas bordas.
-  function trilha(lado: number, inicio: number, fim: number) {
-    const forma = lado > 0 ? "Square" : "Round";
-    const passo = lado === 0 ? 1.14 : 0.92;
-    for (let i = 0, z = inicio; z >= fim; i++, z -= passo) {
-      const x = centroTrilha(z, lado);
-      if (Math.abs(piso(x, z - 0.5) - piso(x, z + 0.5)) > 0.5) continue;
-      const giro = Math.atan(centroTrilha(z + 0.5, lado) - centroTrilha(z - 0.5, lado));
-      const tipo = PISOS[i % PISOS.length];
-      const largura = tipo === "Wide" ? 1.14 : tipo === "Thin" ? 0.76 : 0.52 + r() * 0.22;
-      incluir(`RockPath_${forma}_${tipo}`, x + (r() - 0.5) * 0.35, z, largura, giro);
-      for (let k = 0; k < 3; k++) {
-        const pz = z + r() - 0.5;
-        const px = centroTrilha(pz, lado) + (k % 2 ? 1 : -1) * (0.61 + r() * 0.48);
-        incluir(SEIXOS[(i * 3 + k) % SEIXOS.length], px, pz, 0.04 + r() * 0.075);
+  for (const { pontos, passoInicial = 0.9, entrada, alternarQuadradas } of TRILHAS) {
+    // Distribua os passos entre a pedra da bifurcação e a soleira, sem
+    // acumular dois conjuntos na junção nem deixar um vazio na porta.
+    let intervalo = 1.06;
+    if (entrada) {
+      const atePorta = pontos.slice(1).reduce((soma, [x, z], j) =>
+        soma + Math.hypot(x - pontos[j][0], z - pontos[j][1]), 0) - 0.65;
+      intervalo = atePorta / Math.max(1, Math.round(atePorta / intervalo));
+    }
+    let passo = entrada ? intervalo : passoInicial, i = 0;
+    for (let j = 1; j < pontos.length; j++) {
+      const [a, b] = pontos[j - 1], dx = pontos[j][0] - a, dz = pontos[j][1] - b;
+      const comprimento = Math.hypot(dx, dz), giro = Math.atan2(dx, dz);
+      const tx = dx / comprimento, tz = dz / comprimento;
+      for (; passo < comprimento; passo += intervalo, i++) {
+        const x = a + passo * tx, z = b + passo * tz;
+        if (!entrada && !LIVRE_DE_CONSTRUCOES(x, z, -1)) continue;
+        if (Math.abs(piso(x, z - 0.5) - piso(x, z + 0.5)) > 0.5) continue;
+        const tipo = PEDRAS[i % PEDRAS.length];
+        const nome = alternarQuadradas && x > CERCADO.lado && i % 2 === 0 ? "Square_Small_1" : "Round_" + tipo;
+        const largura = tipo === "Wide" ? 1.08 : tipo === "Thin" ? 0.76 : 0.52 + r() * 0.22;
+        incluir("RockPath_" + nome, x, z, largura, giro);
+        for (let n = 0; n < 3; n++) {
+          const margem = (n % 2 ? 1 : -1) * (0.65 + r() * 0.42), t = r() - 0.5;
+          incluir(SEIXOS[(i * 3 + n) % SEIXOS.length], x + t * tx + margem * tz, z + t * tz - margem * tx, 0.04 + r() * 0.075);
+        }
       }
+      passo -= comprimento;
     }
   }
-  trilha(0, 21, 1);
-  trilha(-1, 0, -33);
-  trilha(1, 0, -33);
 
-  // Touceiras baixas perto dos animais, capim mais alto fora das trilhas.
-  for (let i = 0; i < 3400; i++) {
-    const z = i < 1900 ? 10 - r() * 35 : (r() - 0.5) * 98;
-    const lado = r() < 0.5 ? -1 : 1;
-    const x = i < 1900 ? centroTrilha(z, lado) + (r() - 0.5) * 10 : (r() - 0.5) * 82;
+  // Capim curto no cercado, alto só na periferia.
+  for (let i = 0; i < 2400; i++) {
+    const x = (r() - 0.5) * (i < 550 ? 26 : 62), z = (r() - 0.5) * (i < 550 ? 22 : 55);
     const dist = distanciaTrilha(x, z);
-    if (dist < 0.98 || piso(x, z) < AREIA || !livre(x, z, 0.48)) continue;
-    const alta = dist > 1.6 && livre(x, z, 1.35) && r() < 0.3;
+    if (dist < 0.98 || piso(x, z) < AREIA || !livre(x, z, 0.5)) continue;
+    const alta = !noPasto(x, z) && dist > 1.6 && r() < 0.3;
     const nome = GRAMAS[(r() < 0.28 ? 2 : 0) + (alta ? 1 : 0)];
-    incluir(nome, x, z, alta ? 0.22 + r() * 0.16 : 0.08 + r() * 0.095);
+    incluir(nome, x, z, alta ? 0.22 + r() * 0.16 : 0.07 + r() * 0.075);
   }
-  // Pequenos grupos nas bordas da clareira, fora dos pontos de encontro.
-  arvore(3, -14.6, -14.4, 7.1);
-  arvore(4, -16.2, -9.4, 6.3);
-  arvore(2, 6.4, -21, 6.6);
-  incluir(ROCHAS[0], 4.45, 0.55, 1.42, 1.96, -0.07);
-  incluir(ROCHAS[1], 3.73, 0.91, 0.69, 3.1, -0.06);
-  incluir(ROCHAS[2], 5.05, 1.06, 0.52, 0.16, -0.05);
-  incluir(ROCHAS[1], -4.78, -0.47, 1.21, 0.18, -0.06);
-  incluir(ROCHAS[2], -5.43, -0.35, 0.7, 2.1, -0.07);
   return lotes;
 }
 

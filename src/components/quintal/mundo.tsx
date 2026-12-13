@@ -9,27 +9,28 @@ import { Marca } from "@/components/marca";
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { TAXAS, amortecer } from "./seguir";
-import { CartaoNoMundo, HistoriaPet } from "./cartao";
+import { CartaoCasa, CartaoNoMundo, HistoriaPet } from "./cartao";
 import type { AnimalPublico } from "@/lib/publico";
 import { cn } from "@/lib/utils";
 import { girar, useOrbita, type Orbita } from "./orbita";
 import { criarApoio } from "./apoio";
 import { VELOCIDADES, medidasPet, type Marcha } from "./escala";
-import { mover, obstaculos, RAIO_AVATAR, rota, type Disco, type Posicao } from "./colisao";
+import { corpoPet, mover, obstaculosFixos, RAIO_AVATAR, rota, type Disco, type Posicao } from "./colisao";
 import { criarPressao, type Pressao } from "./pressao";
 import { Chao } from "./chao";
+import { criarTerreno } from "./gramado";
 import { Natureza } from "./natureza";
 import { Construcoes } from "./construcoes";
 import { BRUMA, COR_SOL, SOL } from "./atmosfera";
-import { CERCADOS, INICIOS, RAIO, VAGAS, noCercado, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
+import { INICIOS, PORTAS, RAIO, vagasDoCercado, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
 import { PELAGEM_AVATAR, hashTexto, materialPelagem, pelagemDe, prepararPelo, type Pelagem } from "./pelagem";
-import { proximaAcao, pontoNoCercado, sementeira, type Acao } from "./comportamento";
+import { proximaAcao, pontoNaClareira, sementeira, type Acao } from "./comportamento";
 
 export type PetNoMapa = { slug: string; perfil?: string; nome: string; especie: "cao" | "gato"; porte: "P" | "M" | "G"; foto: string | null; animal?: AnimalPublico };
 
 // Câmera na escala de um pet, com o mesmo ângulo e a mesma inércia.
-const OFFSET = new THREE.Vector3(0, 1.8, 4.6);
-const MIRA = new THREE.Vector3(0, 0.84, -2.2);
+const OFFSET = new THREE.Vector3(0, 1.8, 4.9);
+const MIRA = new THREE.Vector3(0, 1.38, -2.2);
 
 const tempo = { value: 0 };
 
@@ -107,22 +108,21 @@ export function Animal({ especie, porte, pelagem, acao, velocidade, terreno, pre
   return <primitive object={copia} scale={escala} position={[x, y, 0]} rotation-y={-Math.PI / 2} />;
 }
 
-const paraLocal = (c: { x: number; z: number; giro: number }, x: number, z: number) => {
-  const cos = Math.cos(c.giro), sin = Math.sin(c.giro), dx = x - c.x, dz = z - c.z;
-  return { x: cos * dx - sin * dz, z: sin * dx + cos * dz };
-};
+type PetNaClareira = PetNoMapa & Posicao & { giro: number };
+type Destino = Posicao & { slug?: string };
 
 type BichoProps = {
-  pet: PetNoMapa & { x: number; z: number; giro: number }; perto: boolean; aberto: boolean;
-  aproximar: () => void; abrir: (el: HTMLElement) => void; posicoes: Map<string, Posicao>;
+  pet: PetNaClareira & { corpo: ReturnType<typeof corpoPet> };
+  perto: boolean; aberto: boolean;
+  aproximar: () => void; abrir: (el: HTMLElement) => void;
+  vizinhos: Posicao[];
+  avatar: React.RefObject<THREE.Group | null>;
+  escolhido: React.RefObject<string | null>;
 };
 
-// Cada pet é um NPC: passeia pelo cercadinho e encadeia comportamentos. Quando
-// alguém chega na cerca, ele volta para a vaga da frente e interage.
-function Bicho({ pet, perto, aproximar, aberto, abrir, posicoes }: BichoProps) {
+function Bicho({ pet, perto, aproximar, aberto, abrir, vizinhos, avatar, escolhido }: BichoProps) {
   const { altura } = medidasPet(pet.especie, pet.porte);
   const g = useRef<THREE.Group>(null);
-  const cercado = CERCADOS[pet.especie];
   const semente = useMemo(() => hashTexto(pet.slug), [pet.slug]);
   const sorte = useMemo(() => sementeira(semente), [semente]);
   const velocidade = VELOCIDADES[pet.especie].Walking * Math.sqrt(altura / medidasPet(pet.especie, "M").altura);
@@ -141,15 +141,10 @@ function Bicho({ pet, perto, aproximar, aberto, abrir, posicoes }: BichoProps) {
 
   const escolher = () => {
     const e = estado.current;
-    const proxima = proximaAcao(pet.especie, e.perto, e.anterior, sorte());
+    let proxima = proximaAcao(pet.especie, e.perto, e.anterior, sorte());
+    e.alvo = proxima === "Andar" ? pontoNaClareira(sorte, pet, vizinhos) : null;
+    if (proxima === "Andar" && !e.alvo) proxima = "Idle";
     e.anterior = proxima;
-    e.alvo = null;
-    if (proxima === "Andar") {
-      const outros = [...posicoes].filter(([s]) => s !== pet.slug).map(([, p]) => paraLocal(cercado, p.x, p.z));
-      const l = pontoNoCercado(sorte, outros);
-      const [x, z] = noCercado(cercado, l.x, l.z);
-      e.alvo = { x, z };
-    }
     if (proxima === "Idle") e.ate = e.relogio + 1.5 + sorte() * 3;
     setAcao(proxima);
   };
@@ -157,24 +152,21 @@ function Bicho({ pet, perto, aproximar, aberto, abrir, posicoes }: BichoProps) {
   useFrame((_, dtBruto) => {
     const dt = Math.min(dtBruto, 0.1), e = estado.current;
     e.relogio += dt;
-    if (perto !== e.perto) {
-      e.perto = perto;
-      // Vai até a vaga da frente para receber a visita (ou volta a passear).
-      if (perto) {
-        e.alvo = { x: pet.x, z: pet.z };
-        e.anterior = "Andar";
-        setAcao("Andar");
-      }
+    const visita = perto || escolhido.current === pet.slug;
+    if (visita !== e.perto) {
+      e.perto = visita;
+      if (visita && e.alvo) escolher();
     }
+    const visitante = avatar.current!.position;
     if (e.alvo) {
       const dx = e.alvo.x - e.x, dz = e.alvo.z - e.z, d = Math.hypot(dx, dz);
       const ang = Math.atan2(dx, dz);
       const virar = Math.atan2(Math.sin(ang - e.giro), Math.cos(ang - e.giro));
       e.giro += virar * (1 - Math.exp(-5 * dt));
-      // Outro pet no caminho: espera e escolhe outra coisa.
-      const bloqueio = [...posicoes].some(([s, p]) => s !== pet.slug &&
-        Math.hypot(p.x - e.x, p.z - e.z) < altura * 0.9 && (p.x - e.x) * dx + (p.z - e.z) * dz > 0);
-      if (d < 0.04 || (bloqueio && !e.perto)) {
+      // Pare antes de cruzar o visitante ou outro pet.
+      const bloqueia = (p: Posicao) => Math.hypot(p.x - e.x, p.z - e.z) < 1.2 &&
+        (p.x - e.x) * dx + (p.z - e.z) * dz > 0;
+      if (d < 0.04 || bloqueia(visitante) || vizinhos.some(bloqueia)) {
         e.alvo = null;
         escolher();
       } else if (Math.abs(virar) < 1.2) {
@@ -183,10 +175,11 @@ function Bicho({ pet, perto, aproximar, aberto, abrir, posicoes }: BichoProps) {
         e.z += dz / d * passo;
       }
     } else if (e.perto) {
-      e.giro += Math.atan2(Math.sin(pet.giro - e.giro), Math.cos(pet.giro - e.giro)) * (1 - Math.exp(-4 * dt));
+      const ang = Math.atan2(visitante.x - e.x, visitante.z - e.z);
+      e.giro += Math.atan2(Math.sin(ang - e.giro), Math.cos(ang - e.giro)) * (1 - Math.exp(-4 * dt));
     }
     if (acao === "Idle" && e.relogio > e.ate) escolher();
-    posicoes.set(pet.slug, { x: e.x, z: e.z });
+    pet.corpo.atualizar(e);
     g.current!.position.set(e.x, piso(e.x, e.z), e.z);
     g.current!.quaternion.copy(orientarNoPiso(e.x, e.z, altura * 0.4, e.giro));
   });
@@ -212,7 +205,7 @@ function Bicho({ pet, perto, aproximar, aberto, abrir, posicoes }: BichoProps) {
   );
 }
 
-function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita, aberto, abrir }: { aberto: string | null; abrir: (pet: PetNoMapa, el: HTMLElement) => void; orbita: Orbita; inicio: [number, number, number]; pressao: Pressao; objetos: Disco[]; especie: "cao" | "gato"; pets: (PetNoMapa & { x: number; z: number; giro: number })[]; alvoRef: React.RefObject<THREE.Vector3 | null> }) {
+function Avatar({ inicio, especie, pets, alvoRef, pressao, fixos, orbita, aberto, abrir }: { aberto: string | null; abrir: (pet: PetNoMapa, el: HTMLElement) => void; orbita: Orbita; inicio: [number, number, number]; pressao: Pressao; fixos: Disco[]; especie: "cao" | "gato"; pets: PetNaClareira[]; alvoRef: React.RefObject<Destino | null> }) {
   const g = useRef<THREE.Group>(null);
   const [marcha, setMarcha] = useState<"Trote" | "Correr" | null>(null);
   // Parado por um tempo, o avatar senta ou deita sozinho, alternando.
@@ -225,10 +218,18 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita, aber
   const teclas = useRef(new Set<string>());
   const etapas = useRef(TAXAS.map(() => new THREE.Vector3(...inicio)));
   const [perto, setPerto] = useState<string | null>(null);
+  const [porta, setPorta] = useState<number | null>(null);
   const mira = useMemo(() => new THREE.Vector3(), []);
   const angulo = useRef(0);
   const afastamento = useRef(1);
-  const posicoes = useMemo(() => new Map<string, Posicao>(), []);
+  const escolhido = useRef<string | null>(null);
+  const { bichos, objetos } = useMemo(() => {
+    const animais = pets.map(pet => ({ ...pet, corpo: corpoPet(pet) }));
+    return {
+      bichos: animais.map(a => ({ ...a, vizinhos: animais.filter(b => a !== b).map(b => b.corpo.centro) })),
+      objetos: [...fixos, ...animais.flatMap(a => a.corpo.discos)],
+    };
+  }, [pets, fixos]);
 
   useEffect(() => {
     const mapa: Record<string, string> = { KeyW: "f", ArrowUp: "f", KeyS: "t", ArrowDown: "t", KeyA: "e", ArrowLeft: "e", KeyD: "d", ArrowRight: "d" };
@@ -241,6 +242,7 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita, aber
       if (!mapa[e.code] || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[role="dialog"]')) return;
       e.preventDefault();
       teclas.current.add(mapa[e.code]);
+      escolhido.current = null;
       caminho.current = [];
       alvoRef.current = null;
     };
@@ -266,6 +268,7 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita, aber
     const raio = RAIO_AVATAR[especie];
     const k = teclas.current;
     if (alvoRef.current) {
+      escolhido.current = k.size ? null : alvoRef.current.slug ?? null;
       caminho.current = k.size ? [] : rota(p, alvoRef.current, raio, objetos);
       alvoRef.current = null;
     }
@@ -312,28 +315,47 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita, aber
     const lateral = (fonte.x - p.x) * lx + (fonte.z - p.z) * lz;
     const excesso = lateral - THREE.MathUtils.clamp(lateral, -margem, margem);
     const centro = mira.set(fonte.x - lx * excesso, fonte.y, fonte.z - lz * excesso);
-    const [ox, oz] = girar(OFFSET.x * zoom, OFFSET.z * zoom, o);
-    camera.position.set(centro.x + ox, centro.y + OFFSET.y * zoom, centro.z + oz);
+    // Enquadre a fachada na chegada, inclusive no celular. Ao sair do
+    // portão, a câmera volta gradualmente à distância normal do passeio.
+    const chegada = 1 - THREE.MathUtils.smoothstep(Math.hypot(centro.x, centro.z - INICIOS.vale[1]), 0, 5);
+    const distanciaInicial = Math.max(6.7, 10.3 * size.height / size.width - 7.3);
+    const recuo = THREE.MathUtils.lerp(OFFSET.z, distanciaInicial, chegada);
+    const [ox, oz] = girar(OFFSET.x * zoom, recuo * zoom, o);
+    camera.position.set(centro.x + ox, centro.y + OFFSET.y * (recuo / OFFSET.z) * zoom, centro.z + oz);
     // Na descida do morro do moinho a crista pode ocultar o animal mesmo com a
     // câmera acima do chão. Confira a linha de visão até o dorso.
     const dorso = p.y + (especie === "cao" ? .32 : .16);
+    pressao.visitante.value.set(p.x, dorso, p.z);
     for (let i = 1; i <= 5; i++) {
       const t = i / 5;
       const solo = piso(p.x + (camera.position.x - p.x) * t, p.z + (camera.position.z - p.z) * t);
       camera.position.y = Math.max(camera.position.y, dorso + (solo - dorso + .14) / t + .51);
     }
     const [mx, mz] = girar(MIRA.x, MIRA.z, o);
-    camera.lookAt(centro.x + mx, centro.y + MIRA.y, centro.z + mz);
+    const alturaMira = MIRA.y + 0.6 * chegada;
+    camera.lookAt(centro.x + mx, centro.y + alturaMira * Math.min(1, zoom), centro.z + mz);
 
-    let maisPerto = null, limite = 2.9; // o encontro é do lado de fora da cerca
-    for (const pet of pets) {
-      const d = Math.hypot(pet.x - p.x, pet.z - p.z);
+    let maisPerto = null, limite = 2.2;
+    for (const pet of bichos) {
+      const { x, z } = pet.corpo.centro;
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (pet.slug === escolhido.current && d < 2.2) {
+        maisPerto = pet.slug;
+        break;
+      }
       if (d < limite) {
         maisPerto = pet.slug;
         limite = d;
       }
     }
+    if (!caminho.current.length && maisPerto !== escolhido.current) escolhido.current = null;
     if (maisPerto !== perto) setPerto(maisPerto);
+    let naPorta: number | null = null, maisPerta = 2.2;
+    PORTAS.forEach((c, i) => {
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (d < maisPerta) [naPorta, maisPerta] = [i, d];
+    });
+    if (naPorta !== porta) setPorta(naPorta);
   }, -1);
 
   return (
@@ -345,12 +367,19 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita, aber
             setPausa(null);
           }} />
       </group>
-      {pets.map((a) => (
-        <Bicho key={a.slug} pet={a} posicoes={posicoes} perto={a.slug === perto || a.slug === aberto}
+      {porta !== null && (
+        <Html key={porta} position={[PORTAS[porta].cartao[0], piso(...PORTAS[porta].cartao) + 0.2, PORTAS[porta].cartao[1]]} zIndexRange={[10, 0]}>
+          <div className="-translate-x-1/2 -translate-y-full"><CartaoCasa {...PORTAS[porta]} /></div>
+        </Html>
+      )}
+      {bichos.map((a) => (
+        <Bicho key={a.slug} pet={a} vizinhos={a.vizinhos} avatar={g} escolhido={escolhido} perto={a.slug === perto || a.slug === aberto}
           aberto={a.slug === aberto} abrir={(el) => abrir(a, el)}
           aproximar={() => {
-            const [x, z] = pontoDeEncontro(a.x, a.z, a.giro);
-            alvoRef.current = new THREE.Vector3(x, 0, z);
+            const p = g.current!.position, pet = a.corpo.centro;
+            const giro = Math.atan2(p.x - pet.x, p.z - pet.z);
+            const [x, z] = pontoDeEncontro(pet.x, pet.z, giro);
+            alvoRef.current = { x, z, slug: a.slug };
           }}
         />
       ))}
@@ -397,21 +426,20 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
   }, [aoProgresso]);
   const [x, z] = INICIOS[vista];
   const inicio: [number, number, number] = [x, piso(x, z), z];
-  // vagas por espécie, na ordem em que os pets chegam; o resto fica só na lista
-  const { noMapa, sobra } = useMemo(() => {
-    const usadas = { cao: 0, gato: 0 };
-    const noMapa: (PetNoMapa & { x: number; z: number; giro: number })[] = [];
-    for (const p of pets) {
-      const vaga = VAGAS[p.especie][usadas[p.especie]++];
-      if (vaga) noMapa.push({ ...p, x: vaga[0], z: vaga[1], giro: vaga[2] });
-    }
-    return { noMapa, sobra: pets.length - noMapa.length };
+  const noMapa = useMemo(() => {
+    const vagas = vagasDoCercado(pets.length);
+    return pets.map((pet, i) => {
+      const [x, z, giro] = vagas[i];
+      return { ...pet, x, z, giro };
+    });
   }, [pets]);
-  const alvoRef = useRef<THREE.Vector3 | null>(null);
+  const alvoRef = useRef<Destino | null>(null);
   const { orbita, controles } = useOrbita();
-  const objetos = useMemo(() => obstaculos(noMapa), [noMapa]);
-  const pressao = useMemo(() => criarPressao(objetos), [objetos]);
+  const fixos = useMemo(() => obstaculosFixos(), []);
+  const pressao = useMemo(() => criarPressao(fixos), [fixos]);
   useEffect(() => pressao.liberar, [pressao]);
+  const terreno = useMemo(() => criarTerreno(), []);
+  useEffect(() => () => terreno.mapa.dispose(), [terreno]);
   const [historia, setHistoria] = useState<{ pet: PetNoMapa; origem: HTMLElement } | null>(null);
   const [saindo, setSaindo] = useState(false);
   const focado = historia !== null && !saindo;
@@ -428,7 +456,7 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
         }}
         shadows="percentage"
         dpr={[1, 1.5]}
-        camera={{ fov: 58, near: 0.08, far: 2000, position: [x, inicio[1] + OFFSET.y, z + OFFSET.z] }}
+        camera={{ fov: 60, near: 0.08, far: 2000, position: [x, inicio[1] + OFFSET.y, z + OFFSET.z] }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 0.64;
@@ -436,6 +464,8 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
       >
         <fogExp2 attach="fog" args={[BRUMA, 0.0063]} />
         <hemisphereLight args={[new THREE.Color().setRGB(0.74, 0.87, 1), new THREE.Color().setRGB(0.42, 0.36, 0.24), 1.87]} />
+        {/* Luz refletida no terreiro ilumina os vãos abertos, de costas para o sol. */}
+        <directionalLight color="#ffe6ce" intensity={1.65} position={[4, 3, 9]} />
         <directionalLight
           castShadow
           color={COR_SOL}
@@ -452,15 +482,15 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
           shadow-camera-far={300}
         />
         <Relogio />
-        <Chao pressao={pressao} tempo={tempo} aoClicar={(p) => (alvoRef.current = p.clone())} />
+        <Chao terreno={terreno} pressao={pressao} tempo={tempo} aoClicar={(p) => (alvoRef.current = p.clone())} />
         <Suspense fallback={null}>
           <Construcoes pressao={pressao} />
-          <Natureza tempo={tempo} pressao={pressao} />
-          <Avatar key={especie} aberto={historia?.pet.slug ?? null} abrir={(pet, origem) => setHistoria({ pet, origem })} orbita={orbita} inicio={inicio} objetos={objetos} especie={especie} pets={noMapa} alvoRef={alvoRef} pressao={pressao} />
+          <Natureza mapa={terreno.mapa} tempo={tempo} pressao={pressao} />
+          <Avatar key={especie} aberto={historia?.pet.slug ?? null} abrir={(pet, origem) => setHistoria({ pet, origem })} orbita={orbita} inicio={inicio} fixos={fixos} especie={especie} pets={noMapa} alvoRef={alvoRef} pressao={pressao} />
           <Pronto aoPronto={aoPronto} />
         </Suspense>
       </Canvas>
-      <p className={cn(hud, "pointer-events-none fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] w-max max-w-[75%] text-center left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-4 py-2 text-sm text-white/90")}>
+      <p hidden={!trocarEspecie} className={cn(hud, "pointer-events-none fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] w-max max-w-[75%] text-center left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-4 py-2 text-sm text-white/90")}>
         Toque no chão para andar, num pet para conhecê-lo ou arraste para girar<span className="hidden sm:inline"> · role para aproximar · WASD ou setas</span>
       </p>
     </div>
@@ -469,7 +499,7 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
     <header className={cn(hud, "fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 mx-auto flex max-w-5xl items-center gap-3 rounded-full border border-white/60 bg-white/75 py-1.5 pr-1.5 pl-4 shadow-sm backdrop-blur-md")}>
       <Link href="/" aria-label="Adote, página inicial" className="rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"><Marca /></Link>
       <p className="hidden text-sm text-muted-foreground md:block">
-        {pets.length} {pets.length === 1 ? "pet esperando" : "pets esperando"}{sobra > 0 && ` · ${sobra} só na lista`}
+        {pets.length} {pets.length === 1 ? "pet esperando" : "pets esperando"}
       </p>
       <nav aria-label="Páginas" className="ml-auto hidden items-center sm:flex">
         {LINKS_HUD.map((l) => <Link key={l.href} href={l.href} className="rounded-full px-3 py-2 text-sm font-semibold hover:bg-black/5">{l.rotulo}</Link>)}

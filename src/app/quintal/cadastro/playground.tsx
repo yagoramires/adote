@@ -71,7 +71,7 @@ export function Playground() {
         <div className="flex justify-center rounded-2xl bg-[#b3def4] p-6">
           <CartaoNoMundo key={foto ?? ""} pet={{ slug: slugify(nome) || "pet", nome: nome || "Sem nome", foto }} oculto={false} abrir={() => {}} />
         </div>
-        <p className="text-xs text-muted-foreground">Pelagem gravada: “{pelagem}”. É ela que pinta o pet no cercadinho.</p>
+        <p className="text-xs text-muted-foreground">Pelagem gravada: “{pelagem}”. É ela que pinta o pet no quintal.</p>
       </aside>
     </main>
   );

@@ -6,7 +6,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { criarApoio } from "./apoio.ts";
 import { medidasPet } from "./escala.ts";
 import { fecharOlhos } from "./olhos.ts";
-import { VAGAS, orientarNoPiso, piso } from "./terreno.ts";
+import { vagasDoCercado, orientarNoPiso, piso } from "./terreno.ts";
 
 async function carregar(especie: "cao" | "gato") {
   const arquivo = especie === "cao" ? "Dog" : "Cat";
@@ -105,7 +105,7 @@ test("interromper uma pose baixa no meio do movimento não enterra o pet", async
   }
 });
 
-test("ao rolar no cercado, o dorso se apoia no relevo mesmo longe do centro do pet", async () => {
+test("ao rolar na clareira, o dorso se apoia no relevo mesmo longe do centro do pet", async () => {
   const { scene, animations, mixer } = await carregar("cao");
   const pai = new Group();
   pai.add(scene);
@@ -113,7 +113,7 @@ test("ao rolar no cercado, o dorso se apoia no relevo mesmo longe do centro do p
   const apoiar = criarApoio(scene, piso);
   mixer.clipAction(animations.find(c => c.name === "Rolar")!).play();
   const p = new Vector3();
-  for (const [x, z, giro] of VAGAS.cao) {
+  for (const [x, z, giro] of vagasDoCercado(12)) {
     pai.position.set(x, piso(x, z), z);
     pai.quaternion.copy(orientarNoPiso(x, z, altura * 0.4, giro));
     for (const t of [1.12, 1.7, 2.65, 4.2]) {
