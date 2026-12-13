@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Público não lê nem escreve nada pelo navegador: páginas públicas e formulários
+// passam pelo servidor (Admin SDK, que ignora estas regras). Ver docs/spec.md → Segurança.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
+    }
+
+    // A whitelist é a própria coleção. Remover admin só pelo servidor (bloqueia remover o último).
+    match /admins/{email} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && email == email.lower()
+        && request.resource.data.keys().hasOnly(['adicionadoPor', 'criadoEm']);
+      // Cada admin edita só o próprio nome e WhatsApp
+      allow update: if isAdmin()
+        && request.auth.token.email.lower() == email
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'whatsapp']);
+      allow delete: if false;
+    }
+
+    // `limites` (anti-spam) fica de fora: só o servidor usa.
+    match /{colecao}/{id} {
+      allow read, write: if isAdmin()
+        && colecao in ['animais', 'slugs', 'lares', 'interessados', 'voluntarios', 'config'];
+    }
+  }
+}
