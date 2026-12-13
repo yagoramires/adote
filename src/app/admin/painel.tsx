@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { auth, db } from "@/lib/firebase/client";
 import { normalizarWhatsapp } from "@/lib/medidas";
 import { cn } from "@/lib/utils";
-import { AdminContexto, type Perfil } from "./contexto";
+import { AdminContexto, useColecao, type Perfil } from "./contexto";
 
 type Estado =
   | { fase: "carregando" }
@@ -25,8 +25,11 @@ type Estado =
 
 const ABAS = [
   { href: "/admin", rotulo: "Animais" },
+  { href: "/admin/interessados", rotulo: "Interessados" },
   { href: "/admin/lares", rotulo: "Lares" },
+  { href: "/admin/voluntarios", rotulo: "Voluntários" },
   { href: "/admin/admins", rotulo: "Admins" },
+  { href: "/admin/config", rotulo: "Configurações" },
 ];
 
 export function Painel({ children }: { children: React.ReactNode }) {
@@ -55,7 +58,7 @@ export function Painel({ children }: { children: React.ReactNode }) {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-x-8 gap-y-3 px-6 pt-8">
+      <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-8 gap-y-3 px-6 pt-8">
         <Marca />
         {pronto && (
           <Suspense>
@@ -70,7 +73,7 @@ export function Painel({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      <div className="mx-auto w-full max-w-4xl px-6 pt-12 pb-10 sm:pt-16">
+      <div className="mx-auto w-full max-w-5xl px-6 pt-12 pb-10 sm:pt-16">
         {estado.fase === "carregando" && <p className="text-muted-foreground">Abrindo o painel…</p>}
 
         {estado.fase === "deslogado" && (
@@ -142,8 +145,9 @@ function CompletarPerfil({ email }: { email: string }) {
 
 function Abas() {
   const caminho = usePathname();
+  const novos = (useColecao<{ status: string }>("interessados") ?? []).filter((i) => i.status === "novo").length;
   return (
-    <nav aria-label="Seções do painel" className="flex gap-1">
+    <nav aria-label="Seções do painel" className="flex flex-wrap gap-1">
       {ABAS.map((a) => {
         const ativa =
           a.href === "/admin" ? caminho === "/admin" || caminho.startsWith("/admin/animais") : caminho.startsWith(a.href);
@@ -158,6 +162,12 @@ function Abas() {
             )}
           >
             {a.rotulo}
+            {a.href === "/admin/interessados" && novos > 0 && (
+              <span className="ml-1.5 rounded-full bg-caramelo px-1.5 text-sm text-tinta">
+                {novos}
+                <span className="sr-only"> novos</span>
+              </span>
+            )}
           </Link>
         );
       })}
