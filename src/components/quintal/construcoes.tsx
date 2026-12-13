@@ -4,6 +4,7 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import * as THREE from "three";
+import { criarGrao } from "./gramado";
 import type { Pressao } from "./pressao";
 import { geometriaFazenda, materialFazenda, materialVila } from "./textura";
 import { FAZENDA, FAZENDA_MODELOS, PECAS, type Construcao } from "./vila";
@@ -18,7 +19,9 @@ for (const nome of Object.keys(FAZENDA_MODELOS)) useLoader.preload(FBXLoader, ur
 // Recorte só o trecho da parede ou cerca entre a câmera e o visitante.
 // Assim dá para entrar nos dois vãos sem fazer o celeiro inteiro sumir.
 function revelar(material: THREE.Material, pressao: Pressao) {
-  material.onBeforeCompile = (shader) => {
+  const anterior = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    anterior.call(material, shader, renderer);
     shader.uniforms.uVisitante = pressao.visitante;
     shader.vertexShader = "varying vec3 vLugar;\n" + shader.vertexShader
       .replace("#include <project_vertex>", `#include <project_vertex>
@@ -79,12 +82,12 @@ function Vila({ pressao }: { pressao: Pressao }) {
   ));
 }
 
-function Edificio({ nome, x, y, z, giro, escala, pressao }: Construcao & { pressao: Pressao }) {
+function Edificio({ nome, x, y, z, giro, escala, pressao, grao }: Construcao & { pressao: Pressao; grao: THREE.Texture }) {
   const fbx = useLoader(FBXLoader, urlFazenda(nome));
   const raiz = useRef<THREE.Group>(null);
   const copia = useMemo(() => {
     const c = fbx.clone(true);
-    const material = materialFazenda();
+    const material = materialFazenda(grao);
     revelar(material, pressao);
     c.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -93,7 +96,7 @@ function Edificio({ nome, x, y, z, giro, escala, pressao }: Construcao & { press
       o.material = material;
     });
     return c;
-  }, [fbx, pressao]);
+  }, [fbx, pressao, grao]);
 
   useEffect(() => () => copia.traverse((o) => {
     if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
@@ -112,10 +115,12 @@ function Edificio({ nome, x, y, z, giro, escala, pressao }: Construcao & { press
 }
 
 export function Construcoes({ pressao }: { pressao: Pressao }) {
+  const grao = useMemo(() => criarGrao(), []);
+  useEffect(() => () => grao.dispose(), [grao]);
   return (
     <>
       <Vila pressao={pressao} />
-      {FAZENDA.map((c, i) => <Edificio key={i} {...c} pressao={pressao} />)}
+      {FAZENDA.map((c, i) => <Edificio key={i} {...c} pressao={pressao} grao={grao} />)}
     </>
   );
 }

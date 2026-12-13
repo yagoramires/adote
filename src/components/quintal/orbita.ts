@@ -3,7 +3,7 @@ import { useMemo, useRef, type MouseEvent, type PointerEvent } from "react";
 // Pixels percorridos acima dos quais o gesto é giro, não clique.
 const ARRASTO = 6;
 const SENSIBILIDADE = 0.006; // radianos por pixel
-export const ZOOM = { min: 0.45, max: 2.2 }; // fração da distância padrão da câmera
+export const ZOOM = { min: 0.45, max: 3.4 }; // fração da distância padrão da câmera
 
 export type Orbita = React.RefObject<{ giro: number; zoom: number }>;
 

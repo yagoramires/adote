@@ -21,10 +21,11 @@ export function Quintal(props: MundoProps) {
     return () => void (document.body.style.backgroundColor = anterior);
   }, []);
   return (
-    // 100lvh: a cena continua por baixo das barras do navegador quando elas aparecem.
-    <div className="ludico fixed inset-x-0 top-0 h-lvh w-full bg-[#b3def4]">
+    // 100dvh: só a área entre as barras do navegador. No Safari do iOS 26, desenhar
+    // por baixo delas escondia o cabeçalho atrás da barra de endereço.
+    <div className="ludico fixed inset-x-0 top-0 h-dvh w-full bg-[#b3def4]">
       {/* A cena carrega por trás com um cão; ao escolher o gato, só o avatar é trocado. */}
-      <Mundo key={props.vista} {...props} especie={especie ?? "cao"} aoProgresso={setProgresso} aoPronto={aoPronto} trocarEspecie={especie ? setEspecie : undefined} />
+      <Mundo key={props.vista} {...props} especie={especie ?? "cao"} aoProgresso={setProgresso} aoPronto={aoPronto} trocarEspecie={especie ? setEspecie : undefined} boasVindas={!!especie && pronto} />
       <Entrada especie={especie} escolher={setEspecie} progresso={progresso} pronto={pronto} />
     </div>
   );

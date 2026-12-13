@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Box3, Color, DoubleSide, Mesh, Vector3 } from "three";
+import { Box3, Color, DoubleSide, Mesh, Texture, Vector3 } from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { corpoPet, mover, obstaculosFixos, RAIO_AVATAR, rota, type Posicao } from "./colisao.ts";
 import { pontoNaClareira, sementeira } from "./comportamento.ts";
@@ -77,7 +77,7 @@ test("os dois avatares seguem dos portões laterais às entradas sem degraus nem
 });
 
 test("celeiro e galinheiro preservam a paleta e o acabamento do catálogo", () => {
-  const material = materialFazenda();
+  const material = materialFazenda(new Texture());
   assert.ok(material.vertexColors && material.flatShading);
   assert.equal(material.side, DoubleSide);
   assert.equal(material.roughness, 0.9);

@@ -14,6 +14,8 @@ import type { AnimalPublico } from "@/lib/publico";
 import { cn } from "@/lib/utils";
 import { girar, useOrbita, type Orbita } from "./orbita";
 import { criarApoio } from "./apoio";
+import { Joystick, type Vetor } from "./joystick";
+import { Dialogo } from "./dialogo";
 import { VELOCIDADES, medidasPet, type Marcha } from "./escala";
 import { corpoPet, mover, obstaculosFixos, RAIO_AVATAR, rota, type Disco, type Posicao } from "./colisao";
 import { criarPressao, type Pressao } from "./pressao";
@@ -22,8 +24,8 @@ import { criarTerreno } from "./gramado";
 import { Natureza } from "./natureza";
 import { Construcoes } from "./construcoes";
 import { BRUMA, COR_SOL, SOL } from "./atmosfera";
-import { INICIOS, PORTAS, RAIO, vagasDoCercado, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
-import { PELAGEM_AVATAR, hashTexto, materialPelagem, pelagemDe, prepararPelo, type Pelagem } from "./pelagem";
+import { GUIA, INICIOS, PORTAS, RAIO, vagasDoCercado, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
+import { PELAGEM_AVATAR, PELAGENS, hashTexto, materialPelagem, pelagemDe, prepararPelo, type Pelagem } from "./pelagem";
 import { proximaAcao, pontoNaClareira, sementeira, type Acao } from "./comportamento";
 
 export type PetNoMapa = { slug: string; perfil?: string; nome: string; especie: "cao" | "gato"; porte: "P" | "M" | "G"; foto: string | null; animal?: AnimalPublico };
@@ -205,7 +207,7 @@ function Bicho({ pet, perto, aproximar, aberto, abrir, vizinhos, avatar, escolhi
   );
 }
 
-function Avatar({ inicio, especie, pets, alvoRef, pressao, fixos, orbita, aberto, abrir }: { aberto: string | null; abrir: (pet: PetNoMapa, el: HTMLElement) => void; orbita: Orbita; inicio: [number, number, number]; pressao: Pressao; fixos: Disco[]; especie: "cao" | "gato"; pets: PetNaClareira[]; alvoRef: React.RefObject<Destino | null> }) {
+function Avatar({ inicio, especie, pets, alvoRef, joystick, pressao, fixos, orbita, aberto, abrir }: { joystick: Vetor; aberto: string | null; abrir: (pet: PetNoMapa, el: HTMLElement) => void; orbita: Orbita; inicio: [number, number, number]; pressao: Pressao; fixos: Disco[]; especie: "cao" | "gato"; pets: PetNaClareira[]; alvoRef: React.RefObject<Destino | null> }) {
   const g = useRef<THREE.Group>(null);
   const [marcha, setMarcha] = useState<"Trote" | "Correr" | null>(null);
   // Parado por um tempo, o avatar senta ou deita sozinho, alternando.
@@ -266,25 +268,32 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, fixos, orbita, aberto
     const dt = Math.min(dtBruto, 0.1);
     const p = g.current!.position;
     const raio = RAIO_AVATAR[especie];
-    const k = teclas.current;
+    const k = teclas.current, j = joystick.current;
+    const manual = k.size > 0 || j.x !== 0 || j.y !== 0;
+    if (j.x || j.y) {
+      escolhido.current = null;
+      caminho.current = [];
+    }
     if (alvoRef.current) {
-      escolhido.current = k.size ? null : alvoRef.current.slug ?? null;
-      caminho.current = k.size ? [] : rota(p, alvoRef.current, raio, objetos);
+      escolhido.current = manual ? null : alvoRef.current.slug ?? null;
+      caminho.current = manual ? [] : rota(p, alvoRef.current, raio, objetos);
       alvoRef.current = null;
     }
+    // Joystick empurrado até a borda corre, como o Shift.
+    const corre = correr.current || Math.hypot(j.x, j.y) > 0.92;
     const alvo = caminho.current[0];
     // As teclas andam em relação à câmera: W é sempre "para a frente da tela".
     const suave = 1 - Math.exp(-14 * dt);
     angulo.current += (orbita.current.giro - angulo.current) * suave;
     afastamento.current += (orbita.current.zoom - afastamento.current) * suave;
     const o = angulo.current, zoom = afastamento.current;
-    const [tx, tz] = girar(Number(k.has("d")) - Number(k.has("e")), Number(k.has("t")) - Number(k.has("f")), o);
+    const [tx, tz] = j.x || j.y ? girar(j.x, j.y, o) : girar(Number(k.has("d")) - Number(k.has("e")), Number(k.has("t")) - Number(k.has("f")), o);
     const dx = alvo ? alvo.x - p.x : tx;
     const dz = alvo ? alvo.z - p.z : tz;
     const distancia = Math.hypot(dx, dz);
     let andando = false;
     if (distancia > 0.001) {
-      const passo = Math.min(1, VELOCIDADES[especie][correr.current ? "Correr" : "Trote"] * dt / distancia);
+      const passo = Math.min(1, VELOCIDADES[especie][corre ? "Correr" : "Trote"] * dt / distancia);
       const destino = mover(p, dx * passo, dz * passo, raio, objetos);
       const mx = destino.x - p.x, mz = destino.z - p.z;
       andando = Math.hypot(mx, mz) > 0.00001;
@@ -297,7 +306,7 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, fixos, orbita, aberto
     g.current!.quaternion.copy(orientarNoPiso(p.x, p.z, especie === "cao" ? 0.26 : 0.15, giro.current));
     const apoio = especie === "cao" ? 0.22 : 0.12;
     pressao.uniformes.uPisada.value.set(p.x, p.z, Math.sin(giro.current) * apoio, Math.cos(giro.current) * apoio);
-    const agora = andando ? (correr.current ? "Correr" : "Trote") : null;
+    const agora = andando ? (corre ? "Correr" : "Trote") : null;
     if (agora !== marcha) setMarcha(agora);
     parado.current = andando ? 0 : parado.current + dt;
     if (andando && pausa) setPausa(null);
@@ -405,7 +414,34 @@ export type MundoProps = {
   aoProgresso?: (porcentagem: number) => void;
   aoPronto?: () => void;
   trocarEspecie?: (especie: "cao" | "gato") => void;
+  /** Verdadeiro quando o visitante já escolheu o companheiro e a cena está pronta. */
+  boasVindas?: boolean;
 };
+
+const FALAS = [
+  "Oi! Eu sou o Tobias, o guardião deste quintal. Que bom que você chegou!",
+  "Todos os bichinhos que você vai encontrar por aqui estão esperando por um lar de verdade.",
+  "Chegue pertinho de um pet e toque no card dele para conhecer a história. Se o coração apertar, é só pedir para adotar!",
+  "As portas das casas, os galinheiros e o catavento também levam a lugares especiais: lar temporário, doações e finais felizes. Boa exploração!",
+] as const;
+
+// O guia sentado ao lado das rochas, no começo da trilha. Tocar nele repete a conversa.
+function Guia({ falando, falar }: { falando: boolean; falar: () => void }) {
+  return (
+    <group position={[GUIA.x, piso(GUIA.x, GUIA.z), GUIA.z]} rotation-y={GUIA.giro}
+      onClick={(e) => { e.stopPropagation(); falar(); }}>
+      <Animal terreno especie="cao" porte="G" pelagem={PELAGENS.cao[4]} acao="Idle" velocidade={1} />
+      {!falando && (
+        <Html position={[0, 1.05, 0]} center zIndexRange={[10, 0]}>
+          <button type="button" onClick={falar} aria-label="Conversar com o Tobias"
+            className="animate-bounce rounded-full border-[3px] border-folha-escura bg-white px-2.5 py-0.5 font-heading text-lg leading-none text-folha-escura shadow-md focus-visible:ring-3 focus-visible:ring-caramelo focus-visible:outline-none">
+            …
+          </button>
+        </Html>
+      )}
+    </group>
+  );
+}
 
 // Avisa depois que o primeiro quadro completo foi desenhado (shaders já compilados).
 function Pronto({ aoPronto }: { aoPronto?: () => void }) {
@@ -418,7 +454,10 @@ function Pronto({ aoPronto }: { aoPronto?: () => void }) {
   return null;
 }
 
-export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgresso, aoPronto, trocarEspecie }: MundoProps) {
+export default function Mundo({ pets, especie = "cao", vista = "trilha", aoProgresso, aoPronto, trocarEspecie, boasVindas }: MundoProps) {
+  // A conversa abre sozinha na chegada; depois, só tocando no guia.
+  const [conversa, setConversa] = useState({ aberta: true, vez: 0 });
+  const falando = !!boasVindas && conversa.aberta;
   // Assina a store direto: o progresso não re-renderiza a cena a cada arquivo.
   useEffect(() => {
     aoProgresso?.(useProgress.getState().progress);
@@ -434,6 +473,7 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
     });
   }, [pets]);
   const alvoRef = useRef<Destino | null>(null);
+  const joystick = useRef({ x: 0, y: 0 });
   const { orbita, controles } = useOrbita();
   const fixos = useMemo(() => obstaculosFixos(), []);
   const pressao = useMemo(() => criarPressao(fixos), [fixos]);
@@ -485,15 +525,21 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
         <Chao terreno={terreno} pressao={pressao} tempo={tempo} aoClicar={(p) => (alvoRef.current = p.clone())} />
         <Suspense fallback={null}>
           <Construcoes pressao={pressao} />
+          <Guia falando={falando} falar={() => setConversa((c) => ({ aberta: true, vez: c.vez + 1 }))} />
           <Natureza mapa={terreno.mapa} tempo={tempo} pressao={pressao} />
-          <Avatar key={especie} aberto={historia?.pet.slug ?? null} abrir={(pet, origem) => setHistoria({ pet, origem })} orbita={orbita} inicio={inicio} fixos={fixos} especie={especie} pets={noMapa} alvoRef={alvoRef} pressao={pressao} />
+          <Avatar key={especie} aberto={historia?.pet.slug ?? null} abrir={(pet, origem) => setHistoria({ pet, origem })} orbita={orbita} inicio={inicio} fixos={fixos} especie={especie} pets={noMapa} alvoRef={alvoRef} joystick={joystick} pressao={pressao} />
           <Pronto aoPronto={aoPronto} />
         </Suspense>
       </Canvas>
-      <p hidden={!trocarEspecie} className={cn(hud, "pointer-events-none fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] w-max max-w-[75%] text-center left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-4 py-2 text-sm text-white/90")}>
+      <p hidden={!trocarEspecie || falando} className={cn(hud, "pointer-events-none fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] w-max max-w-[75%] text-center left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-4 py-2 text-sm text-white/90")}>
         Toque no chão para andar, num pet para conhecê-lo ou arraste para girar<span className="hidden sm:inline"> · role para aproximar · WASD ou setas</span>
       </p>
     </div>
+    {falando && <Dialogo key={conversa.vez} nome="Tobias" falas={FALAS} aoFechar={() => setConversa((c) => ({ ...c, aberta: false }))} />}
+    {trocarEspecie && !falando && (
+      // Só em telas de toque, acima da dica do rodapé.
+      <Joystick aoMover={(x, y) => (joystick.current = { x, y })} className={cn(hud, "fixed bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.5rem)] left-5 z-10 hidden pointer-coarse:block")} />
+    )}
     {/* HUD fora do contêiner que gira a câmera: clicar nele não arrasta a cena. Só depois da escolha do companheiro. */}
     {trocarEspecie && (
     <header className={cn(hud, "fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 mx-auto flex max-w-5xl items-center gap-3 rounded-full border border-white/60 bg-white/75 py-1.5 pr-1.5 pl-4 shadow-sm backdrop-blur-md")}>

@@ -1,4 +1,4 @@
-import { AREIA, CERCADO, ESCALA_ILHA, INICIOS, TRILHAS, distanciaTrilha, piso } from "./terreno.ts";
+import { AREIA, CERCADO, ESCALA_ILHA, GUIA, INICIOS, TRILHAS, distanciaTrilha, piso } from "./terreno.ts";
 import { LIVRE_DE_CONSTRUCOES } from "./vila.ts";
 
 export const ARVORES = ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_5"];
@@ -27,7 +27,8 @@ function distribuir() {
     lotes.set(nome, pontos);
   }
 
-  const inicios = Object.values(INICIOS);
+  // Só os inícios originais: o da trilha e o guia não podem apagar as rochas ao lado deles.
+  const inicios = [INICIOS.vale, INICIOS.praia, INICIOS.mirante];
   const noPasto = (x: number, z: number) =>
     Math.abs(x) < CERCADO.lado + 1.5 && z > CERCADO.fundo - 1.5 && z < CERCADO.frente + 1.5;
   const livre = (x: number, z: number, raio: number) =>
@@ -91,7 +92,7 @@ function distribuir() {
   for (let i = 0; i < 2400; i++) {
     const x = (r() - 0.5) * (i < 550 ? 26 : 62), z = (r() - 0.5) * (i < 550 ? 22 : 55);
     const dist = distanciaTrilha(x, z);
-    if (dist < 0.98 || piso(x, z) < AREIA || !livre(x, z, 0.5)) continue;
+    if (dist < 0.98 || piso(x, z) < AREIA || !livre(x, z, 0.5) || Math.hypot(x - GUIA.x, z - GUIA.z) < 1) continue;
     const alta = !noPasto(x, z) && dist > 1.6 && r() < 0.3;
     const nome = GRAMAS[(r() < 0.28 ? 2 : 0) + (alta ? 1 : 0)];
     incluir(nome, x, z, alta ? 0.22 + r() * 0.16 : 0.07 + r() * 0.075);
