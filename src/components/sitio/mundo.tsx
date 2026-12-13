@@ -1,7 +1,5 @@
 "use client";
 
-import Image from "next/image";
-import Link from "next/link";
 import { Html, useAnimations, useFBX, useProgress } from "@react-three/drei";
 import { Canvas, createPortal, useFrame } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -9,17 +7,20 @@ import * as THREE from "three";
 import { mergeGroups } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { TAXAS, amortecer } from "./seguir";
+import { CartaoNoMundo, HistoriaPet } from "./cartao";
+import type { AnimalPublico } from "@/lib/publico";
+import { cn } from "@/lib/utils";
 import { girar, useOrbita, type Orbita } from "./orbita";
 import { medidasPet } from "./escala";
 import { mover, obstaculos, RAIO_AVATAR, rota, type Disco, type Posicao } from "./colisao";
 import { criarPressao, type Pressao } from "./pressao";
 import { Chao } from "./chao";
 import { Natureza } from "./natureza";
-import { Farol } from "./paisagem";
+import { Construcoes } from "./construcoes";
 import { BRUMA, COR_SOL, SOL } from "./atmosfera";
 import { INICIOS, RAIO, VAGAS, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
 
-export type PetNoMapa = { slug: string; perfil?: string; nome: string; especie: "cao" | "gato"; porte: "P" | "M" | "G"; foto: string | null };
+export type PetNoMapa = { slug: string; perfil?: string; nome: string; especie: "cao" | "gato"; porte: "P" | "M" | "G"; foto: string | null; animal?: AnimalPublico };
 
 // Câmera na escala de um pet, com o mesmo ângulo e a mesma inércia.
 const OFFSET = new THREE.Vector3(0, 1.8, 4.6);
@@ -89,20 +90,20 @@ function pelagem(especie: "cao" | "gato", slug: string) {
   return lista[[...slug].reduce((h, ch) => h + ch.charCodeAt(0), 0) % lista.length];
 }
 
-function Bicho({ pet, x, z, perto, aproximar }: { aproximar: () => void; pet: PetNoMapa; x: number; z: number; perto: boolean }) {
+function Bicho({ pet, x, z, perto, aproximar, aberto, abrir }: { aproximar: () => void; pet: PetNoMapa & { giro: number }; x: number; z: number; perto: boolean; aberto: boolean; abrir: (el: HTMLElement) => void }) {
   const { altura } = medidasPet(pet.especie, pet.porte);
   return (
-    <group onClick={(e) => { e.stopPropagation(); aproximar(); }} position={[x, piso(x, z), z]} quaternion={orientarNoPiso(x, z, altura * 0.4, Math.atan2(-x, 6 - z))}>
+    <group onClick={(e) => { e.stopPropagation(); aproximar(); }} position={[x, piso(x, z), z]} quaternion={orientarNoPiso(x, z, altura * 0.4, pet.giro)}>
       {/* Uma área de toque mínima sem aumentar o modelo dos animais pequenos. */}
       <mesh visible={false} position-y={altura / 2}>
         <sphereGeometry args={[Math.max(0.27, altura / 2), 8, 6]} />
       </mesh>
       <Animal especie={pet.especie} porte={pet.porte} cor={pelagem(pet.especie, pet.slug)} fase={(x * 0.37) % 1.6} />
       {perto && (
-        <Html position={[0, altura + 0.11, 0]} center zIndexRange={[10, 0]}>
-          <div className="flex -translate-y-1/2 items-center gap-2 rounded-full bg-card/95 py-1 pr-4 pl-1 text-lg whitespace-nowrap text-card-foreground shadow-lg">
-            {pet.foto && <Image unoptimized width={40} height={40} src={pet.foto} alt="" className="size-10 rounded-full object-cover" />}
-            {pet.perfil ? <Link prefetch={false} className="font-bold hover:underline" href={pet.perfil}>Conhecer {pet.nome} →</Link> : pet.nome}
+        // O quadro fica em pé sobre o pet, apoiado pela base.
+        <Html position={[0, altura + 0.15, 0]} zIndexRange={[10, 0]}>
+          <div className="-translate-x-1/2 -translate-y-full">
+            <CartaoNoMundo pet={pet} oculto={aberto} abrir={abrir} />
           </div>
         </Html>
       )}
@@ -110,7 +111,7 @@ function Bicho({ pet, x, z, perto, aproximar }: { aproximar: () => void; pet: Pe
   );
 }
 
-function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita }: { orbita: Orbita; inicio: [number, number, number]; pressao: Pressao; objetos: Disco[]; especie: "cao" | "gato"; pets: (PetNoMapa & { x: number; z: number })[]; alvoRef: React.RefObject<THREE.Vector3 | null> }) {
+function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita, aberto, abrir }: { aberto: string | null; abrir: (pet: PetNoMapa, el: HTMLElement) => void; orbita: Orbita; inicio: [number, number, number]; pressao: Pressao; objetos: Disco[]; especie: "cao" | "gato"; pets: (PetNoMapa & { x: number; z: number; giro: number })[]; alvoRef: React.RefObject<THREE.Vector3 | null> }) {
   const g = useRef<THREE.Group>(null);
   const [andandoAgora, setAndando] = useState(false);
   const giro = useRef(Math.PI);
@@ -195,7 +196,7 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita }: { 
     const centro = mira.set(fonte.x - lx * excesso, fonte.y, fonte.z - lz * excesso);
     const [ox, oz] = girar(OFFSET.x * zoom, OFFSET.z * zoom, o);
     camera.position.set(centro.x + ox, centro.y + OFFSET.y * zoom, centro.z + oz);
-    // Na descida do farol a crista pode ocultar o animal mesmo com a
+    // Na descida do morro do moinho a crista pode ocultar o animal mesmo com a
     // câmera acima do chão. Confira a linha de visão até o dorso.
     const dorso = p.y + (especie === "cao" ? .32 : .16);
     for (let i = 1; i <= 5; i++) {
@@ -206,7 +207,7 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita }: { 
     const [mx, mz] = girar(MIRA.x, MIRA.z, o);
     camera.lookAt(centro.x + mx, centro.y + MIRA.y, centro.z + mz);
 
-    let maisPerto = null, limite = 2;
+    let maisPerto = null, limite = 2.9; // o encontro é do lado de fora da cerca
     for (const pet of pets) {
       const d = Math.hypot(pet.x - p.x, pet.z - p.z);
       if (d < limite) {
@@ -223,9 +224,10 @@ function Avatar({ inicio, especie, pets, alvoRef, pressao, objetos, orbita }: { 
         <Animal pressao={pressao} porte="M" especie={especie} cor={especie === "gato" ? "#e8dccb" : "#be7439"} andando={andandoAgora} />
       </group>
       {pets.map((a) => (
-        <Bicho key={a.slug} pet={a} x={a.x} z={a.z} perto={a.slug === perto}
+        <Bicho key={a.slug} pet={a} x={a.x} z={a.z} perto={a.slug === perto || a.slug === aberto}
+          aberto={a.slug === aberto} abrir={(el) => abrir(a, el)}
           aproximar={() => {
-            const [x, z] = pontoDeEncontro(a.x, a.z);
+            const [x, z] = pontoDeEncontro(a.x, a.z, a.giro);
             alvoRef.current = new THREE.Vector3(x, 0, z);
           }}
         />
@@ -269,10 +271,10 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
   // vagas por espécie, na ordem em que os pets chegam; o resto fica só na lista
   const { noMapa, sobra } = useMemo(() => {
     const usadas = { cao: 0, gato: 0 };
-    const noMapa: (PetNoMapa & { x: number; z: number })[] = [];
+    const noMapa: (PetNoMapa & { x: number; z: number; giro: number })[] = [];
     for (const p of pets) {
       const vaga = VAGAS[p.especie][usadas[p.especie]++];
-      if (vaga) noMapa.push({ ...p, x: vaga[0], z: vaga[1] });
+      if (vaga) noMapa.push({ ...p, x: vaga[0], z: vaga[1], giro: vaga[2] });
     }
     return { noMapa, sobra: pets.length - noMapa.length };
   }, [pets]);
@@ -281,10 +283,20 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
   const objetos = useMemo(() => obstaculos(noMapa), [noMapa]);
   const pressao = useMemo(() => criarPressao(objetos), [objetos]);
   useEffect(() => pressao.liberar, [pressao]);
+  const [historia, setHistoria] = useState<{ pet: PetNoMapa; origem: HTMLElement } | null>(null);
+  const [saindo, setSaindo] = useState(false);
+  const focado = historia !== null && !saindo;
+  // HUD some em 180 ms ao abrir e volta em 500 ms ao fechar, como na referência.
+  const hud = cn("transition-opacity", focado ? "opacity-0 delay-100 duration-180" : "duration-500");
 
   return (
+    <>
     <div className="relative h-dvh w-full touch-none bg-[#b3def4]" {...controles}>
       <Canvas
+        style={{
+          filter: focado ? "blur(7px)" : "none",
+          transition: focado ? "filter 600ms ease-out 220ms" : "filter 300ms ease-in 550ms",
+        }}
         shadows="percentage"
         dpr={[1, 1.5]}
         camera={{ fov: 58, near: 0.08, far: 2000, position: [x, inicio[1] + OFFSET.y, z + OFFSET.z] }}
@@ -313,18 +325,28 @@ export default function Mundo({ pets, especie = "cao", vista = "vale", aoProgres
         <Relogio />
         <Chao pressao={pressao} tempo={tempo} aoClicar={(p) => (alvoRef.current = p.clone())} />
         <Suspense fallback={null}>
-          <Farol pressao={pressao} />
+          <Construcoes pressao={pressao} />
           <Natureza tempo={tempo} pressao={pressao} />
-          <Avatar key={especie} orbita={orbita} inicio={inicio} objetos={objetos} especie={especie} pets={noMapa} alvoRef={alvoRef} pressao={pressao} />
+          <Avatar key={especie} aberto={historia?.pet.slug ?? null} abrir={(pet, origem) => setHistoria({ pet, origem })} orbita={orbita} inicio={inicio} objetos={objetos} especie={especie} pets={noMapa} alvoRef={alvoRef} pressao={pressao} />
           <Pronto aoPronto={aoPronto} />
         </Suspense>
       </Canvas>
       {sobra > 0 && (
-        <p className="absolute top-4 right-4 rounded-full bg-card/90 px-4 py-2 text-sm text-card-foreground">+{sobra} na lista</p>
+        <p className={cn(hud, "absolute top-4 right-4 rounded-full bg-card/90 px-4 py-2 text-sm text-card-foreground")}>+{sobra} na lista</p>
       )}
-      <p className="pointer-events-none absolute bottom-5 w-max max-w-[75%] text-center left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-4 py-2 text-sm text-white/90">
+      <p className={cn(hud, "pointer-events-none absolute bottom-5 w-max max-w-[75%] text-center left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-4 py-2 text-sm text-white/90")}>
         Toque no chão para andar, num pet para conhecê-lo ou arraste para girar<span className="hidden sm:inline"> · role para aproximar · WASD ou setas</span>
       </p>
     </div>
+    {/* Fora do contêiner que gira/aproxima: rolar e tocar no quadro não mexem na câmera. */}
+    {historia && (
+      <HistoriaPet
+        pet={historia.pet}
+        origem={historia.origem}
+        aoSair={() => setSaindo(true)}
+        aoFechar={() => { setHistoria(null); setSaindo(false); }}
+      />
+    )}
+    </>
   );
 }

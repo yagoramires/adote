@@ -11,6 +11,7 @@ async function PetsNoSitio() {
     especie: a.especie,
     porte: a.porte,
     foto: a.fotos[0]?.url ?? null,
+    animal: a,
   }));
   return <Sitio pets={pets} />;
 }

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mover, obstaculos, RAIO_AVATAR, rota } from "./colisao.ts";
 import { ARVORES, LOTES, ROCHAS } from "./distribuicao.ts";
-import { FAROL, pontoDeEncontro, VAGAS } from "./terreno.ts";
+import { pontoDeEncontro, VAGAS } from "./terreno.ts";
+import { MOINHO, OBSTACULOS } from "./vila.ts";
 
 const inicio = { x: 0, z: 4 };
 const pedra = { x: 0, z: 0, raio: 0.8 };
@@ -33,9 +34,10 @@ test("o movimento diagonal desliza pela lateral e respeita o segundo obstáculo"
   assert.equal(fim.z, 1);
 });
 
-test("troncos, rochas e farol têm colisão e o calçamento não interrompe a trilha", () => {
+test("troncos, rochas, moinho e casas têm colisão e o calçamento não interrompe a trilha", () => {
   const objetos = obstaculos([]);
-  assert.ok(objetos.includes(FAROL));
+  assert.ok(objetos.some(o => o.x === MOINHO.x && o.z === MOINHO.z && o.raio === MOINHO.raio));
+  assert.ok(OBSTACULOS.every(o => objetos.includes(o)));
   for (const nome of [...ARVORES, ...ROCHAS]) {
     for (const { x, z } of LOTES.get(nome)!) {
       assert.ok(objetos.some(o => o.x === x && o.z === z && o.raio > 0));
@@ -56,11 +58,11 @@ test("um clique além do obstáculo gera um desvio e um clique dentro para na bo
 
 test("os dois avatares chegam a todas as vagas ocupadas sem atravessar os pets nem o cenário", () => {
   const pets = (["cao", "gato"] as const).flatMap(especie =>
-    VAGAS[especie].map(([x, z]) => ({ especie, x, z, porte: "G" as const })));
+    VAGAS[especie].map(([x, z, giro]) => ({ especie, x, z, giro, porte: "G" as const })));
   const objetos = obstaculos(pets);
   for (const raio of Object.values(RAIO_AVATAR)) {
     for (const pet of pets) {
-      const [x, z] = pontoDeEncontro(pet.x, pet.z);
+      const [x, z] = pontoDeEncontro(pet.x, pet.z, pet.giro);
       let p = inicio;
       for (const q of rota(p, { x, z }, raio, objetos)) {
         const fim = mover(p, q.x - p.x, q.z - p.z, raio, objetos);

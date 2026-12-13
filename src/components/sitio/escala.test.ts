@@ -50,9 +50,9 @@ test("mesmo com a cauda levantada, o gato G é menor que o cão M nos dois clipe
   assert.ok(gato.y < 0.47 && cao.y > 0.6 && cao.y < 0.7);
 });
 
-test("os 35 modelos de natureza aparecem no mapa com medidas em metros", () => {
+test("os 34 modelos de natureza aparecem no mapa com medidas em metros", () => {
   const arquivos = readdirSync("public/modelos/natureza").filter(f => f.endsWith(".gltf"));
-  assert.equal(LOTES.size, 35);
+  assert.equal(LOTES.size, 34);
   assert.deepEqual(arquivos.sort(), [...LOTES.keys()].map(n => n + ".gltf").sort());
   for (const [nome, pontos] of LOTES) {
     assert.ok(pontos.length > 0);
@@ -67,9 +67,9 @@ test("os 35 modelos de natureza aparecem no mapa com medidas em metros", () => {
 });
 
 test("as vagas ficam em terra e têm espaço para o avatar se aproximar", () => {
-  for (const [x, z] of [...VAGAS.cao, ...VAGAS.gato]) {
+  for (const [x, z, giro] of [...VAGAS.cao, ...VAGAS.gato]) {
     assert.ok(andavel(x, z));
-    assert.ok(andavel(...pontoDeEncontro(x, z)));
+    assert.ok(andavel(...pontoDeEncontro(x, z, giro)));
     assert.ok(Math.abs(piso(x, z - 0.5) - piso(x, z + 0.5)) < 0.4);
   }
 });

@@ -71,6 +71,8 @@ export function abrirVisao(
   shader: THREE.WebGLProgramParametersWithUniforms,
   pisada: { value: THREE.Vector4 },
   raio: number,
+  // Malhas mescladas guardam, em cada vértice, a origem (x, z) e o raio da sua peça.
+  porVertice = false,
 ) {
   shader.uniforms.uPisada = pisada;
   shader.uniforms.uRaio = { value: raio };
@@ -78,8 +80,12 @@ export function abrirVisao(
     uniform vec4 uPisada;
     uniform float uRaio;
     varying float vVisivel;
+    ${porVertice ? "attribute vec3 peca;" : ""}
   ` + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-    #ifdef USE_INSTANCING
+    #if ${porVertice ? 1 : 0}
+      vec2 origem = peca.xy;
+      float limite = peca.z;
+    #elif defined(USE_INSTANCING)
       vec2 origem = instanceMatrix[3].xz;
       float limite = uRaio * length(instanceMatrix[0].xyz);
     #else
@@ -87,9 +93,13 @@ export function abrirVisao(
       float limite = uRaio;
     #endif
     vec2 mira = cameraPosition.xz - uPisada.xy;
-    float t = clamp(dot(origem - uPisada.xy, mira) / max(.001, dot(mira, mira)), 0., 1.);
-    float d = length(origem - uPisada.xy - mira * t);
-    vVisivel = .07 + .93 * smoothstep(limite - .04, limite + .44, d);`);
+    float alcance = max(.001, length(mira));
+    // Distância da origem à frente do pet, ao longo da linha até a câmera.
+    float frente = dot(origem - uPisada.xy, mira) / alcance;
+    float d = length(origem - uPisada.xy - mira * clamp(frente / alcance, 0., 1.));
+    vVisivel = .07 + .93 * smoothstep(limite - .04, limite + .44, d);
+    // O que está atrás do pet não o esconde, por maior que seja.
+    vVisivel = mix(1., vVisivel, smoothstep(-1.2, -.4, frente));`);
   shader.fragmentShader = "varying float vVisivel;\n" + shader.fragmentShader
     .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
       float trama = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))));

@@ -7,7 +7,6 @@ export const INICIOS = {
   praia: [4, -42.4],
   mirante: [-26, -36.3],
 } as const;
-export const FAROL = { x: 21, z: -34, raio: 1.65 };
 
 function hash(x: number, z: number) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -39,14 +38,30 @@ export function altura(x: number, z: number) {
 export const AREIA = 0.9; // abaixo disso é praia; abaixo de 0,3 o pet não anda
 export const andavel = (x: number, z: number) => piso(x, z) > 0.3;
 
-export const VAGAS = {
-  cao: [[1.7, 0], [5.4, -3.5], [3.2, -7.5], [11, -9], [7.5, -14], [17, -17], [11, -19], [24, -32]],
-  gato: [[-1.7, 0], [-5.4, -3.5], [-3.2, -7.5], [-11, -9], [-7.5, -14], [-17, -17], [-18, -28], [-28, -24]],
+// Um cercadinho por espécie, um de cada lado da trilha central, de frente
+// para quem chega. O +z local é a frente (cerca voltada para a trilha).
+export const CERCADO = { largura: 8, fundo: 6, fila: 1.6 } as const;
+export const CERCADOS = {
+  cao: { x: 10.5, z: 4, giro: -Math.PI / 2 },
+  gato: { x: -11, z: 3.5, giro: Math.PI / 2 },
 } as const;
 
+export function noCercado(c: { x: number; z: number; giro: number }, lx: number, lz: number) {
+  const cos = Math.cos(c.giro), sin = Math.sin(c.giro);
+  return [c.x + cos * lx + sin * lz, c.z - sin * lx + cos * lz] as const;
+}
+
+// Fila de até seis pets atrás da cerca da frente, do meio para as pontas.
+const FILA = [-0.6, 0.6, -1.8, 1.8, -3, 3];
+const fila = (c: (typeof CERCADOS)["cao"] | (typeof CERCADOS)["gato"]) =>
+  FILA.map((lx) => [...noCercado(c, lx, CERCADO.fila), c.giro] as const);
+export const VAGAS = { cao: fila(CERCADOS.cao), gato: fila(CERCADOS.gato) };
+
 // Deixe o avatar um pouco ao lado, sem cobrir o pet na câmera.
-export function pontoDeEncontro(x: number, z: number) {
-  return [x - Math.sign(x) * 0.88, z + 1.05] as const;
+// Do lado de fora da cerca, de frente para o pet.
+export function pontoDeEncontro(x: number, z: number, giro: number) {
+  const d = CERCADO.fundo / 2 - CERCADO.fila + 1;
+  return [x + Math.sin(giro) * d, z + Math.cos(giro) * d] as const;
 }
 
 // Uma trilha de aproximadamente 1,8 m, dividida em dois caminhos.

@@ -1,6 +1,7 @@
-import { AREIA, FAROL, VAGAS, centroTrilha, distanciaTrilha, piso } from "./terreno.ts";
+import { AREIA, VAGAS, centroTrilha, distanciaTrilha, piso } from "./terreno.ts";
+import { LIVRE_DE_CONSTRUCOES } from "./vila.ts";
 
-export const ARVORES = ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5"];
+export const ARVORES = ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_5"];
 export const GRAMAS = ["Grass_Common_Short", "Grass_Common_Tall", "Grass_Wispy_Short", "Grass_Wispy_Tall"];
 export const ROCHAS = ["Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3"];
 const SEIXOS = [
@@ -26,9 +27,10 @@ function distribuir() {
     lotes.set(nome, pontos);
   }
 
-  const vagas = [...VAGAS.cao, ...VAGAS.gato, [0, 4], [FAROL.x, FAROL.z]];
+  const vagas = [...VAGAS.cao, ...VAGAS.gato, [0, 4]];
+  // Fora das vagas dos pets e das casas, celeiros e cercados.
   const livre = (x: number, z: number, raio: number) =>
-    vagas.every(([vx, vz]) => (vx - x) ** 2 + (vz - z) ** 2 > raio ** 2);
+    vagas.every(([vx, vz]) => (vx - x) ** 2 + (vz - z) ** 2 > raio ** 2) && LIVRE_DE_CONSTRUCOES(x, z, raio / 4);
 
   function arvore(i: number, x: number, z: number, altura: number) {
     incluir(ARVORES[i % ARVORES.length], x, z, altura);

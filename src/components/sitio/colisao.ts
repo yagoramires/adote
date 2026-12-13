@@ -1,16 +1,17 @@
 import { ARVORES, LOTES, ROCHAS } from "./distribuicao.ts";
 import { medidasPet } from "./escala.ts";
-import { andavel, FAROL } from "./terreno.ts";
+import { andavel } from "./terreno.ts";
+import { OBSTACULOS } from "./vila.ts";
 
 export type Posicao = { x: number; z: number };
 export type Disco = Posicao & { raio: number };
-type Pet = Posicao & { especie: "cao" | "gato"; porte: "P" | "M" | "G" };
+type Pet = Posicao & { especie: "cao" | "gato"; porte: "P" | "M" | "G"; giro: number };
 
 // Alcance do focinho a partir do centro dos dois avatares de porte médio.
 export const RAIO_AVATAR = { cao: 0.55, gato: 0.28 };
 
 // Raio perto do chão dividido pela altura de cada CommonTree. A copa não bloqueia o passeio.
-const TRONCOS = [0.076, 0.073, 0.058, 0.059, 0.069];
+const TRONCOS = [0.076, 0.073, 0.058, 0.069];
 
 export function fatorRaio(nome: string) {
   const arvore = ARVORES.indexOf(nome);
@@ -19,7 +20,7 @@ export function fatorRaio(nome: string) {
 }
 
 export function obstaculos(pets: Pet[]): Disco[] {
-  const lista: Disco[] = [FAROL];
+  const lista: Disco[] = [...OBSTACULOS];
   for (const [nome, pontos] of LOTES) {
     const fator = fatorRaio(nome);
     if (!fator) continue;
@@ -27,7 +28,7 @@ export function obstaculos(pets: Pet[]): Disco[] {
   }
   for (const pet of pets) {
     const { altura } = medidasPet(pet.especie, pet.porte);
-    const giro = Math.atan2(-pet.x, 6 - pet.z);
+    const giro = pet.giro;
     // Três discos acompanham a orientação e o comprimento do corpo.
     for (const parte of [-0.4, 0, 0.46]) {
       const offset = parte * altura;

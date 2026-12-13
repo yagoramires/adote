@@ -76,6 +76,11 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    /* Rolagem continua (roda, toque, teclado), só sem a barra visível. */
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
   }
   html {
     @apply font-sans;
