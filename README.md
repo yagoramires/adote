@@ -9,7 +9,7 @@ npm install
 npm run dev   # http://localhost:3000 — painel em /admin
 ```
 
-`.env.local` precisa das variáveis `NEXT_PUBLIC_FIREBASE_*` (config web do projeto `adote-8341b`) e de `FIREBASE_SERVICE_ACCOUNT_BASE64` (só servidor):
+Copie `.env.example` para `.env.local`. Ele precisa das variáveis `NEXT_PUBLIC_FIREBASE_*` (config web do projeto `adote-8341b`) e de `FIREBASE_SERVICE_ACCOUNT_BASE64` (só servidor):
 
 1. Console do Firebase → Configurações do projeto → Contas de serviço → **Gerar nova chave privada**.
 2. `base64 -i caminho/da-chave.json | tr -d '\n'` e cole o resultado na variável. Guarde o JSON fora do repositório.
