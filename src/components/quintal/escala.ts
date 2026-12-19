@@ -1,5 +1,5 @@
 // Uma unidade do quintal equivale a um metro. As alturas vão do chão até os
-// ombros. Medir até o ponto mais alto incluiria a cauda levantada do gato.
+// ombros. A altura total inclui a cabeça e as orelhas.
 export const ALTURA_OMBROS = {
   cao: { P: 0.3, M: 0.48, G: 0.66 },
   gato: { P: 0.18, M: 0.24, G: 0.28 },
@@ -11,8 +11,8 @@ type Porte = keyof typeof ALTURA_OMBROS.cao;
 // GLB de scripts/pets.py. Cada ciclo de marcha percorre PASSOS unidades da
 // armadura (escala 1,215 no cão, 1 no gato); um clipe repete ao fim do ciclo.
 const MODELOS = {
-  cao: { ombros: 3.16, altura: 4.23, centroZ: -0.33, armadura: 1.215 },
-  gato: { ombros: 2.74, altura: 4.37, centroZ: 0, armadura: 1 },
+  cao: { ombros: 3.24, altura: 4.31, centroZ: -0.31, armadura: 1.215 },
+  gato: { ombros: 2.47, altura: 3.39, centroZ: 0, armadura: 1 },
 };
 export type Marcha = "Walking" | "Trote" | "Correr";
 const PASSOS: Record<Especie, Record<Marcha, number>> = {

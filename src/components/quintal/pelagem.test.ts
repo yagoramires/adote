@@ -19,20 +19,25 @@ test("pets sem pelagem reconhecida mantêm o visual estável por slug", () => {
   assert.equal(pelagemDe("cao", "luke", ""), pelagemDe("cao", "luke"));
 });
 
-test("as marcas ficam centradas entre os olhos e a barriga do gato não tem emenda", async () => {
+test("os olhos ficam alinhados e as costuras entre materiais de pelo são contínuas", async () => {
   for (const nome of ["Dog", "Cat"]) {
     const dados = readFileSync(`public/modelos/animais/${nome}.glb`);
     const { scene } = await new GLTFLoader().parseAsync(dados.buffer.slice(dados.byteOffset, dados.byteOffset + dados.byteLength), "");
     prepararPelo(scene);
     const olhos = new Box3();
-    const vertices = new Map<string, { material: string; normal: Vector3; pelo: Vector3 }>();
+    const materiais = new Set<string>();
     let costuras = 0;
+    const vertices = new Map<string, { material: string; normal: Vector3; pelo: Vector3 }>();
     scene.traverse(m => {
       if (!(m instanceof SkinnedMesh) || Array.isArray(m.material)) return;
       const material = m.material.name;
+      materiais.add(material);
       if (!["Dog", "Grey", "White"].includes(material)) return;
-      const { position, normal, aPelo, _olho } = m.geometry.attributes;
+      const { position, normal, aPelo, _olho, _apoio, color } = m.geometry.attributes;
       assert.equal(aPelo.count, position.count);
+      assert.equal(_olho.count, position.count);
+      assert.equal(_apoio.count, position.count);
+      assert.equal(color.count, position.count);
       for (let i = 0; i < position.count; i++) {
         const pelo = new Vector3().fromBufferAttribute(aPelo, i);
         if (_olho.getZ(i) && Math.hypot(_olho.getX(i), _olho.getY(i)) < 0.65) olhos.expandByPoint(pelo);
@@ -40,17 +45,20 @@ test("as marcas ficam centradas entre os olhos e a barriga do gato não tem emen
         const n = new Vector3().fromBufferAttribute(normal, i);
         const outro = vertices.get(chave);
         if (outro && outro.material !== material) {
+          costuras++;
           assert.ok(outro.normal.distanceTo(n) < 1e-5);
           assert.ok(outro.pelo.equals(pelo));
-          costuras++;
         }
         vertices.set(chave, { material, normal: n, pelo });
       }
     });
+    if (materiais.has("Grey") && materiais.has("White")) assert.ok(costuras > 0);
+    if (nome === "Cat") assert.ok(materiais.has("Pink"));
     const centro = olhos.getCenter(new Vector3());
-    assert.ok(Math.abs(centro.y - (nome === "Dog" ? 3.265 : 2.875)) < 0.01);
-    assert.ok(Math.abs(centro.z) < 0.001);
-    if (nome === "Cat") assert.ok(costuras > 0);
+    // Altura do olho em OLHO_IA (scripts/pets.py).
+    assert.ok(Math.abs(centro.y - (nome === "Dog" ? 3.15 : 2.78)) < 0.03, `${nome} olho em ${centro.y}`);
+    // A malha gerada por IA não é simétrica ao milímetro: tolera ~4% do vão entre os olhos.
+    assert.ok(Math.abs(centro.z) < 0.02, `${nome} olhos fora do centro: ${centro.z}`);
   }
 });
 

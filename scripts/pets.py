@@ -1,5 +1,6 @@
 # Gera public/modelos/animais/{Dog,Cat}.glb a partir dos FBX do Quaternius (scripts/modelos):
-# malha suavizada, olhos e focinho, e os clipes de comportamento dos pets.
+# esqueleto e clipes do Quaternius vestidos com a malha gerada por IA (scripts/modelos/ia),
+# olhos e focinho, e os clipes de comportamento dos pets.
 #   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P scripts/pets.py [-- previa validar]
 # "previa" renderiza poses em /tmp/pets-previa. "validar" verifica interseções
 # das pernas na malha deformada antes de gravar cada GLB.
@@ -104,7 +105,7 @@ class Pele:
 
 
 class Rig:
-    def __init__(self, arm, mesh, gato):
+    def __init__(self, arm, mesh):
         self.arm = arm
         self.bones = sorted((b for b in arm.data.bones if not b.name.startswith("IK") and not b.name.endswith("_end")), key=lambda b: len(b.parent_recursive))
         self.rest = {b.name: b.matrix_local.copy() for b in self.bones}
@@ -116,9 +117,11 @@ class Rig:
         self.pele = Pele(mesh, arm, self.rest)
         self.perna_de = {o: k for k, v in PERNAS.items() for o in v}
         self.comp = {k: tuple(arm.data.bones[n].length for n in v[:2]) for k, v in PERNAS.items()}
-        # Altura do pulso / jarrete acima da almofadinha e recuo das patas de trás.
-        self.frente = (1.15, 0.04 if gato else 0.09)
-        self.tras = (-1.82, 0.04) if gato else (-1.42, 0.13)
+        # Alvo de cada pata: o pulso / jarrete na pose de descanso da malha.
+        def pulso(a, b):
+            p = (arm.data.bones[PERNAS[a][2]].head_local + arm.data.bones[PERNAS[b][2]].head_local) / 2
+            return p.x, p.z
+        self.frente, self.tras = pulso("DE", "DD"), pulso("TE", "TD")
         arm.animation_data.action = None
 
     def herdado(self, nome, M):
@@ -127,6 +130,13 @@ class Rig:
         return rel, rel @ self.base[nome]
 
     def avaliar(self, pose):
+        # A rolagem desloca o corpo todo. Limita a parcela que estica as
+        # pernas lateralmente e aplica o restante depois de resolver a IK.
+        lateral = 0
+        if "rolagem" in pose:
+            dx, dy, dz = pose["loc"]
+            lateral = dy - max(-0.84, min(0.84, dy))
+            pose = {**pose, "loc": (dx, dy - lateral, dz)}
         M = {}
         for b in self.bones:
             n = b.name
@@ -140,7 +150,11 @@ class Rig:
             if parte:
                 R = rot(*pose.get(parte, (0, 0, 0)))
             elif n in CAUDA:
-                p, y = pose.get("cauda", (0, 0)); R = rot(p, 0, y)
+                p, y = pose.get("cauda", (0, 0))
+                # A cauda baixa do gato precisa levantar na raiz antes de dobrar a ponta.
+                if p < 0 and self.arm.name == "CatArmature":
+                    p *= 2.5 if n == CAUDA[0] else 0.5
+                R = rot(p, 0, y)
             else:
                 R = Matrix.Identity(3)
             cabeca = H.translation.copy()
@@ -152,6 +166,7 @@ class Rig:
             giro = rot(0, pose["rolagem"][0]).to_4x4()
             pivo = M["Bone"].translation
             giro = Matrix.Translation(pivo) @ giro @ Matrix.Translation(-pivo)
+            giro.translation.y += lateral
             M = {n: giro @ m for n, m in M.items()}
         # Folga submilimétrica para a interpolação de rotações entre amostras.
         dz = pose.get("voo", (0,))[0] + 0.0025 - self.pele.base(M)
@@ -178,7 +193,7 @@ class Rig:
             d = limite + 0.06 * (1 - math.exp((limite - d) / 0.06))
         avancar = (L1 * L1 - L2 * L2 + d * d) / (2 * d)
         afastar = math.sqrt(max(0, L1 * L1 - avancar * avancar))
-        polo = Vector((-1, lado * 0.26, 0) if frente else (1, lado * 0.52, 0))
+        polo = Vector((-1, lado * 0.26, 0) if frente else (1, lado * 0.83, 0))
         dobra = (polo - eixo * polo.dot(eixo)).normalized()
         K = H + eixo * avancar + dobra * afastar
         T = H + eixo * d
@@ -228,15 +243,15 @@ def comportamentos(especie):
     EM_PE = {"loc": (0, 0, -0.045)}
     # Lombar inclinada e peito levemente curvado: o tronco fica ereto sem tirar
     # as patas da frente do chão (o tronco do modelo é longo para as pernas).
-    inclina = 40 if gato else 38
-    SENTADO = {"raiz": (inclina, 0, 0), "coluna": (-12, 0, 0), "loc": (-0.10, 0, -1.30),
-               "pescoco": (-4, 0, 0), "cabeca": (14 - inclina, 0, 0), "cauda": (6, 24) if gato else (10, 6),
-               **frente(-0.14, 0, 0, 0.02), **tras(1.8 if gato else 0.85, 0, 0, 0.26 if gato else 0.30)}
+    inclina = 36 if gato else 38
+    SENTADO = {"raiz": (inclina, 0, 0), "coluna": (-12, 0, 0), "loc": (-0.10, 0, -0.90 if gato else -1.21),
+               "pescoco": (-4, 0, 0), "cabeca": (14 - inclina, 0, 0), "cauda": (-30, 4) if gato else (-16, 6),
+               **frente(-0.14, 0, 0, 0.02), **tras(1.23 if gato else 1.1, 0, 0, 0.43 if gato else 0.41)}
     # Esfinge: antebraços estendidos no chão, cabeça erguida, traseiras dobradas de lado.
     # As traseiras ficam recolhidas junto ao corpo (abertura pequena), sem abrir em "sapo".
-    ESFINGE = {"raiz": (4, 0, 0), "loc": (0.1, 0, -0.85 if gato else -1.15), "pescoco": (16, 0, 0), "cabeca": (-12, 0, 0),
-               "cauda": (34, 14) if gato else (14, 12), **frente(1.25, 0, 0, 0.05),
-               **tras(2.2 if gato else 1.2, 0, 0, 0.35 if gato else 0.3)}
+    ESFINGE = {"raiz": (4, 0, 0), "loc": (0.1, 0, -0.96 if gato else -1.07), "pescoco": (16, 0, 0), "cabeca": (-12, 0, 0),
+               "cauda": (-11, 6) if gato else (-5, 10), **frente(1.25, 0, 0, 0.05),
+               **tras(1.42 if gato else 1.47, 0, 0, 0.60 if gato else 0.42)}
     clipes = {}
 
     def idle(t):
@@ -261,7 +276,9 @@ def comportamentos(especie):
                     h = math.sin(math.pi * w) ** 2
                     pe = -23 * h * math.sin(math.tau * w)
                 elevar = alto if k[0] == "D" or alto_tras is None else alto_tras
-                pose[k] = (x + (0.12 if k[0] == "T" else 0.04), elevar * h, pe, 0.035 * h)
+                # No trote e no galope as traseiras passam por fora das dianteiras.
+                abertura = 0.035 * h + (0.26 if k[0] == "T" and ciclo <= 1.0 else 0)
+                pose[k] = (x + (0.25 if k[0] == "T" else 0.04), elevar * h, pe, abertura)
             return pose
         return fn
 
@@ -286,7 +303,7 @@ def comportamentos(especie):
         onda = math.sin(math.tau * fase)
         return {"loc": (0, 0, -0.26 + 0.07 * onda), "raiz": (4 * onda, 0, 0), "coluna": (-9 * math.sin(math.tau * (fase - 0.2)), 0, 0),
                 "pescoco": (8 - 5 * onda, 0, 0), "cabeca": (-6 + 4 * onda, 0, 0), "cauda": (-6 + 10 * onda, 0)}
-    clipes["Correr"] = (1.0, marcha(1.0, PASSOS["Correr"], (("TE", 0), ("TD", 0.1), ("DE", 0.48), ("DD", 0.58)), 0.36, 0.55, corpo_galope, 0.22))
+    clipes["Correr"] = (1.0, marcha(1.0, PASSOS["Correr"], (("TE", 0), ("TD", 0.1), ("DE", 0.48), ("DD", 0.58)), 0.32, 0.35 if gato else 0.48, corpo_galope, 0.22))
 
     def sentar(t):
         pose = trilha(t, [(0, EM_PE), (0.7, SENTADO), (1.8, somar(SENTADO, {"cabeca": (5, 0, 28)})),
@@ -323,8 +340,8 @@ def comportamentos(especie):
 
     def coçar(t):
         # A pata sai pela lateral da coxa antes de subir ao pescoço.
-        abre = {**SENTADO, "TE": (2.08 if gato else 1.56, 0.20, 10, 0.49)}
-        ore = {**abre, "TE": (2.10 if gato else 1.87, 1.29, 48, 0.42),
+        abre = {**SENTADO, "TE": (1.6, 0.20, 10, 0.69)}
+        ore = {**abre, "TE": (1.96 if gato else 1.55, 0.98 if gato else 1.18, 48, 0.72),
                "pescoco": (-12, -14, 15), "cabeca": (-10, -19, 12), "DE": (-0.02, 0, 0, 0.04)}
         chaves = [(0, EM_PE), (0.7, SENTADO), (0.9, abre), (1.2, ore)]
         for i in range(10):
@@ -377,7 +394,7 @@ def comportamentos(especie):
     clipes["Brincar"] = (4.6 if gato else 5, brincar)
 
     recolhe = {"loc": (0, 0, -0.67), **frente(0.86, 0, 0, 0.13), **tras(0.28, 0, 0, 0.12),
-               "pescoco": (-22, 0, 0), "cauda": (19, 0) if gato else (0, 0)}
+               "pescoco": (-22, 0, 0), "cauda": (-9, 0) if gato else (0, 0)}
 
     def lado(s):
         return {**recolhe, "rolagem": (90 * s,), "loc": (0, -0.78 * s, -0.52),
@@ -388,7 +405,7 @@ def comportamentos(especie):
         costas = {**lado(1), "rolagem": (180,), "loc": (0, -1.59, -0.34),
                   "pescoco": (-20 if gato else -52, 0, 0), "cabeca": (5, 0, 0),
                   **frente(0.64, 0.26, -23, 0.14), **tras(0.25, 0.20, 10, 0.13),
-                  "cauda": (34, 7) if gato else (14, 0)}
+                  "cauda": (-4, 4) if gato else (4, 0)}
         chaves = [(0, EM_PE), (0.55, recolhe), (1.12, lado(1)), (1.7, costas)]
         for i in range(5):
             s = 1 if i % 2 == 0 else -1
@@ -401,9 +418,9 @@ def comportamentos(especie):
     clipes["Rolar"] = (6.3, rolar)
 
     def deitar(t):
-        dormindo = {**lado(-1), "rolagem": (-78,), "pescoco": (-33, 0, 6 if gato else 11), "cabeca": (-15, 0, 9),
-                    "DE": (1.06, 0, 0, 0.33), "DD": (0.75, 0.08, 0, -0.44),
-                    "TE": (0.46, 0, 0, 0.18), "TD": (0.43, 0.08, 0, -0.25)}
+        dormindo = {**lado(-1), "cauda": (-6, -4) if gato else (-6, 22), "rolagem": (-78,), "pescoco": (-33, 0, 6 if gato else 11), "cabeca": (-15, 0, 9),
+                    "DE": (1.06, 0, 0, 0.03), "DD": (0.75, 0.08, 0, -0.44),
+                    "TE": (0.46, 0, 0, 0.06), "TD": (0.43, 0.08, 0, -0.25)}
         chaves = [(0, EM_PE), (0.8, recolhe), (1.65, dormindo), (8.2, dormindo), (9.05, recolhe), (9.9, EM_PE)]
         return somar(trilha(t, chaves), respira(t, 0.21, 1.75))
     clipes["Deitar"] = (9.9, deitar)
@@ -454,34 +471,34 @@ def comportamentos(especie):
 
 
 # ---------- malha ----------
-def suavizar(mesh):
-    bpy.context.view_layer.objects.active = mesh
-    sub = mesh.modifiers.new("Sub", "SUBSURF")
-    sub.levels = sub.render_levels = 1
-    bpy.ops.object.modifier_move_to_index(modifier="Sub", index=0)
-    bpy.ops.object.modifier_apply(modifier="Sub")
-    for p in mesh.data.polygons: p.use_smooth = True
-
 
 def suavizar_dobras(mesh, arm, voltas):
     # Distribui os pesos na faixa de flexão para não pinçar a pele entre os ossos.
-    local = arm.matrix_world.inverted() @ mesh.matrix_world
-    vizinhos = [[] for v in mesh.data.vertices]
-    for e in mesh.data.edges:
-        a, b = e.vertices
-        vizinhos[a].append(b)
-        vizinhos[b].append(a)
     pesos = np.zeros((len(mesh.data.vertices), len(mesh.vertex_groups)))
     for v in mesh.data.vertices:
         for g in v.groups:
             pesos[v.index, g.group] = g.weight
-    faixa = []
-    for v in mesh.data.vertices:
-        p = local @ v.co
-        if 0.36 < p.z < 1.65 and abs(p.x) > 0.45:
-            faixa.append(v.index)
+    x, _, z = pontos(mesh, arm).T
+    faixa = np.flatnonzero((z > 0) & (z < 2.50)).tolist()
+    a, b = arestas(mesh).T
+    a, b = np.r_[a, b], np.r_[b, a]
+    total = np.bincount(a)[:, None]
     for _ in range(voltas):
-        pesos[faixa] = [(pesos[i] + pesos[vizinhos[i]].mean(axis=0)) * 0.5 for i in faixa]
+        soma = np.zeros_like(pesos)
+        np.add.at(soma, a, pesos[b])
+        pesos[faixa] = (pesos + soma / total)[faixa] * 0.5
+
+    # A raiz da cauda fica junto da coxa. Devolve ao tronco a influência
+    # que se espalhou para a frente da raiz ou para a perna do cão.
+    t = np.clip((arm.data.bones[CAUDA[0]].head_local.x + 0.10 - x) / 0.4, 0, 1)
+    if arm.name == "DogArmature":
+        t *= np.clip((z - 0.96) / 0.58, 0, 1)
+    raiz = mesh.vertex_groups["Bone"].index
+    for osso in CAUDA:
+        i = mesh.vertex_groups[osso].index
+        peso = pesos[:, i] * (1 - t)
+        pesos[:, raiz] += peso
+        pesos[:, i] -= peso
     for i in faixa:
         for g in mesh.vertex_groups:
             if pesos[i, g.index] > 0.001:
@@ -501,22 +518,33 @@ def material(nome, cor, rug=0.4):
     return m
 
 
-def rosto(mesh, arm, especie):
-    """Esculpe as órbitas na própria pele, usando o plano de simetria do focinho."""
+# Olho esquerdo na malha da IA, medido na prévia (scripts/modelos/ia): afastamento da linha
+# central, altura e largura. Gerou o modelo de novo? Meça de novo.
+OLHO_IA = {"cao": (0.21, 3.15, 0.098), "gato": (0.28, 2.78, 0.135)}
+
+# Órbita esquerda no modelo do Quaternius: centro (frente, distância da linha central, altura),
+# largura, altura e giro para fora. A malha nova recebe o equivalente mapeado (trocar_malha).
+OLHO_QUATERNIUS = {"cao": (Vector((2.26, 0.218, 3.265)), 0.099, 0.073, 34),
+                   "gato": (Vector((2.85, 0.242, 2.875)), 0.124, 0.094, 43)}
+INCLINACAO_OLHO = 25
+
+
+def plano_do_olho(especie):
+    return rot(INCLINACAO_OLHO, 0, OLHO_QUATERNIUS[especie][3])
+
+
+def rosto(mesh, arm, especie, centro, escala, nariz):
+    """Esculpe as órbitas na própria pele (simétricas em Y = 0) e pinta a ponta do focinho.
+    escala: tamanho da cabeça nova sobre a antiga. nariz: (ponta, raio)."""
     gato = especie == "gato"
     arm.data.pose_position = "REST"
     bpy.context.view_layer.update()
     local = arm.matrix_world.inverted() @ mesh.matrix_world
     inversa = local.inverted()
-    meio = 0 if gato else 0.0206
-    # Frente, distância da linha central, altura, inclinação de cada órbita.
-    if gato:
-        centro = Vector((2.85, 0.242, 2.875))
-        largura, altura, giro, inclinacao = 0.124, 0.094, 43, 25
-    else:
-        centro = Vector((2.26, 0.218, 3.265))
-        largura, altura, giro, inclinacao = 0.099, 0.073, 34, 25
-    plano = rot(inclinacao, 0, giro)
+    meio = 0
+    _, largura, altura, _ = OLHO_QUATERNIUS[especie]
+    largura, altura = largura * escala, altura * escala
+    plano = plano_do_olho(especie)
     normal = plano.col[0]
 
     def coordenadas(p):
@@ -524,14 +552,16 @@ def rosto(mesh, arm, especie):
         d, u, v = plano.transposed() @ q
         return u / largura, v / altura, d
 
-    # Só a faixa dos olhos precisa de resolução extra. Preserva o contorno
-    # low poly do restante da cabeça e os pesos nos limites da região.
+    # Refina só os olhos e o nariz para preservar o contorno das manchas pequenas.
+    ponta, raio = nariz
     bm = bmesh.new()
     bm.from_mesh(mesh.data)
     arestas = set()
     for face in bm.faces:
+        if ((local @ face.calc_center_median()) - ponta).length < 1.6 * raio:
+            arestas.update(face.edges)
         uv = [coordenadas(local @ v.co) for v in face.verts]
-        if min(abs(d) for u, v, d in uv) > 0.14:
+        if min(abs(d) for u, v, d in uv) > 0.14 * escala:
             continue
         us, vs, _ = zip(*uv)
         if min(us) <= 1.55 and max(us) >= -1.55 and min(vs) <= 1.55 and max(vs) >= -1.55:
@@ -540,14 +570,11 @@ def rosto(mesh, arm, especie):
     bm.to_mesh(mesh.data)
     bm.free()
 
-    # O FBX do cão já tem o relevo do nariz. Pinte a ponta sem sobrepor outra esfera.
-    if not gato:
-        nariz = material("Nariz", (0.020, 0.015, 0.014), 0.46)
-        mesh.data.materials.append(nariz)
-        for face in mesh.data.polygons:
-            p = local @ face.center
-            if p.x > 2.80 and p.z > 3.085:
-                face.material_index = len(mesh.data.materials) - 1
+    # A malha já tem o relevo do nariz: só pinta a ponta. "Pink" vira o rosa do focinho no site.
+    mesh.data.materials.append(bpy.data.materials.get("Pink") if gato else material("Nariz", (0.020, 0.015, 0.014), 0.46))
+    for face in mesh.data.polygons:
+        if ((local @ face.center) - ponta).length < raio:
+            face.material_index = len(mesh.data.materials) - 1
 
     # O GLB também guarda a cor de base para visualizadores sem o shader da vitrine.
     olho = mesh.data.attributes.new("_OLHO", "FLOAT_VECTOR", "POINT")
@@ -560,9 +587,9 @@ def rosto(mesh, arm, especie):
         p = local @ vert.co
         u, v, d = coordenadas(p)
         lado = 1 if p.y >= meio else -1
-        olho.data[i].vector = (u, v, lado if abs(d) < 0.155 else 0)
+        olho.data[i].vector = (u, v, lado if abs(d) < 0.155 * escala else 0)
         r = math.hypot(u, v)
-        if abs(d) > 0.155 or r > 2:
+        if abs(d) > 0.155 * escala or r > 2:
             continue
         # Transição da bochecha à região rígida do crânio. Os dois olhos
         # acompanham a cabeça mesmo quando o pescoço se dobra para lamber.
@@ -572,9 +599,9 @@ def rosto(mesh, arm, especie):
         cabeca.add([i], peso, "ADD")
         direcao = Vector((normal.x, lado * normal.y, normal.z))
         # Suaviza a inclinação da testa no centro e rebaixa a área sob a pálpebra.
-        ajuste = min(0.035, max(-0.035, d)) * suave(min(1, max(0, 1.60 - r)))
-        recuo = ajuste + 0.010 * math.exp(-1.6 * r * r)
-        bordo = 0.005 * math.exp(-13 * (r - 1.12) ** 2)
+        ajuste = min(0.035 * escala, max(-0.035 * escala, d)) * suave(min(1, max(0, 1.60 - r)))
+        recuo = ajuste + 0.010 * escala * math.exp(-1.6 * r * r)
+        bordo = 0.005 * escala * math.exp(-13 * (r - 1.12) ** 2)
         vert.co = inversa @ (p + (bordo - recuo) * direcao)
         if r < 1.08:
             iris = (0.34, 0.24, 0.075) if gato else (0.12, 0.045, 0.012)
@@ -618,6 +645,293 @@ def previa(arm, clipes, especie):
         for nome, linha in arquivos: f.write(nome + " " + " ".join(linha) + "\n")
 
 
+# ---------- malha gerada por IA ----------
+# scripts/modelos/ia/{Dog,Cat}.glb: saída do clean_ai_model.py (modo voxel, ~4k triângulos).
+# A malha nova veste o esqueleto do Quaternius: os ossos vão para os marcos medidos
+# no corpo novo e os pesos saem do calor dos ossos (parent automático).
+
+def pontos(obj, arm):
+    M = np.array(arm.matrix_world.inverted() @ obj.matrix_world)
+    co = np.empty(len(obj.data.vertices) * 3)
+    obj.data.vertices.foreach_get("co", co)
+    return co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+
+
+def arestas(obj):
+    e = np.empty(len(obj.data.edges) * 2, dtype=np.int64)
+    obj.data.edges.foreach_get("vertices", e)
+    return e.reshape(-1, 2)
+
+
+class Marcos:
+    """Chão, barriga, ombros, quadris e focinho de uma malha no espaço da armadura."""
+    def __init__(self, P, arestas, ombro_x, quadril_x):
+        self.P, self.ombro_x, self.quadril_x = P, ombro_x, quadril_x
+        self.A, self.B = P[arestas[:, 0]], P[arestas[:, 1]]
+        self.chao = P[:, 2].min()
+        self.altura = P[:, 2].max() - self.chao
+        self.barriga = self.fatia((ombro_x + quadril_x) / 2)[:, 2].min()
+        self.focinho = P[:, 0].max()
+
+    def fatia(self, x):
+        """Contorno da malha no plano X = x. Corta as arestas: a malha antiga tem poucos vértices."""
+        a, b = self.A[:, 0] - x, self.B[:, 0] - x
+        corta = (a * b <= 0) & (a != b)
+        t = (a[corta] / (a[corta] - b[corta]))[:, None]
+        return self.A[corta] + t * (self.B[corta] - self.A[corta])
+
+    def secao(self, x):
+        """Base e topo do tronco/cabeça numa fatia vertical (sem as pernas)."""
+        z = self.fatia(x)[:, 2]
+        z = z[z > self.barriga]
+        return z.min(), z.max()
+
+    def mapear(self, p, nova):
+        """Leva um ponto da linha central desta malha para o lugar equivalente na nova."""
+        if p.x <= self.ombro_x:
+            t = (p.x - self.quadril_x) / (self.ombro_x - self.quadril_x)
+            x = nova.quadril_x + t * (nova.ombro_x - nova.quadril_x)
+        else:
+            t = (p.x - self.ombro_x) / (self.focinho - self.ombro_x)
+            x = nova.ombro_x + t * (nova.focinho - nova.ombro_x)
+        a0, a1 = self.secao(p.x)
+        b0, b1 = nova.secao(x)
+        return Vector((x, 0, b0 + (p.z - a0) / (a1 - a0) * (b1 - b0)))
+
+
+def patas(P, chao, altura):
+    """Centro de cada pata no chão: frente/trás pelo maior vão em X, lado pelo sinal de Y."""
+    pes = P[P[:, 2] < chao + 0.12 * altura]
+    xs = np.sort(pes[:, 0])
+    i = np.diff(xs).argmax()
+    corte = (xs[i] + xs[i + 1]) / 2
+    return {("D" if frente else "T") + ("E" if esq else "D"):
+            pes[((pes[:, 0] > corte) == frente) & ((pes[:, 1] > 0) == esq)].mean(axis=0)
+            for frente in (True, False) for esq in (True, False)}
+
+
+def nivelar(P):
+    """Gira a malha para as quatro patas tocarem o mesmo chão (a IA às vezes entrega o bicho inclinado)."""
+    chao, altura = P[:, 2].min(), np.ptp(P[:, 2])
+    solas = []
+    for c in patas(P, chao, altura).values():
+        q = P[(np.linalg.norm(P[:, :2] - c[:2], axis=1) < 0.08 * altura) & (P[:, 2] < chao + 0.15 * altura)]
+        solas.append(q[q[:, 2].argmin()])
+    S = np.array(solas)
+    a, b, _ = np.linalg.lstsq(np.c_[S[:, :2], np.ones(4)], S[:, 2], rcond=None)[0]
+    R = np.array(Vector((-a, -b, 1)).normalized().rotation_difference(Vector((0, 0, 1))).to_matrix())
+    return P @ R.T
+
+
+def subir_perna(P, pata, alturas, altura):
+    """Centro da perna em cada altura pedida, subindo pela coluna a partir da pata."""
+    passo, raio = 0.02 * altura, 0.08 * altura
+    centro, z, saida = pata[:2].copy(), pata[2], []
+    for alvo in alturas:
+        while z < alvo:
+            z = min(alvo, z + passo)
+            anel = P[(np.abs(P[:, 2] - z) < passo) & (np.linalg.norm(P[:, :2] - centro, axis=1) < raio)]
+            if len(anel):
+                centro = anel[:, :2].mean(axis=0)
+        saida.append(Vector((*centro, alvo)))
+    return saida
+
+
+def cauda(m):
+    """Cinco pontos da raiz à ponta da cauda. Parte da ponta (o ponto mais longe do quadril)
+    e segue os anéis em direção ao corpo até o anel engrossar: ali a cauda vira anca."""
+    a, b = m.secao(m.quadril_x)
+    quadril = np.array((m.quadril_x, 0, (a + b) / 2))
+    resto = m.P[(m.P[:, 0] < m.quadril_x) & (m.P[:, 2] > m.barriga)]
+    ponta = resto[np.linalg.norm(resto - quadril, axis=1).argmax()]
+    d = np.linalg.norm(resto - ponta, axis=1)
+    passo = 0.03 * m.altura
+    trilha, espessuras = [ponta], []
+    for r in np.arange(passo, d.max(), passo):
+        anel = resto[np.abs(d - r) < passo / 2]
+        if not len(anel):
+            continue
+        centro = anel.mean(axis=0)
+        espessura = np.linalg.norm(anel - centro, axis=1).max()
+        if len(espessuras) > 3 and espessura > 2.5 * np.median(espessuras):
+            break
+        trilha.append(centro)
+        espessuras.append(espessura)
+    trilha = np.array(trilha[::-1])
+    comprimento = np.r_[0, np.cumsum(np.linalg.norm(np.diff(trilha, axis=0), axis=1))]
+    return [Vector([np.interp(f * comprimento[-1], comprimento, trilha[:, i]) for i in range(3)])
+            for f in np.linspace(0, 1, 5)]
+
+
+def girar(Q, guinada, rolagem):
+    """rot(0, rolagem, guinada) aplicado a cada linha de Q, com ângulos (graus) por ponto ou fixos."""
+    g, r = np.radians(guinada), np.radians(rolagem)
+    y = Q[:, 1] * np.cos(r) - Q[:, 2] * np.sin(r)
+    z = Q[:, 1] * np.sin(r) + Q[:, 2] * np.cos(r)
+    return np.c_[Q[:, 0] * np.cos(g) - y * np.sin(g), Q[:, 0] * np.sin(g) + y * np.cos(g), z]
+
+
+def endireitar_cabeca(P, faces, pivo, base):
+    """A IA costuma entregar o bicho de cabeça virada. Procura o giro (guinada e rolagem em
+    torno da nuca) que deixa a cabeça mais simétrica em Y e desvira o pescoço aos poucos."""
+    pivo, base = np.array(pivo), np.array(base)
+    superficie = BVHTree.FromPolygons((P - pivo).tolist(), faces)
+    # Posição ao longo do pescoço: 0 na base (ombros), 1 na nuca. Vale para pescoço deitado ou em pé.
+    t = (P - base) @ (pivo - base) / np.sum((pivo - base) ** 2)
+    cab = P[t > 0.9] - pivo
+    cab = cab[np.linspace(0, len(cab) - 1, min(len(cab), 300)).astype(int)]
+    def assimetria(g, r):
+        # Gira, espelha em Y (pelo plano mediano) e desfaz o giro: numa cabeça simétrica
+        # o ponto espelhado cai de volta na superfície original.
+        R = np.array(rot(0, r, g))
+        Q = cab @ R.T
+        Q[:, 1] = 2 * np.median(Q[:, 1]) - Q[:, 1]
+        return np.mean([superficie.find_nearest(q)[3] for q in (Q @ R).tolist()])
+    melhor = min(((g, r) for g in range(-30, 31, 3) for r in range(-30, 31, 3)), key=lambda a: assimetria(*a))
+    melhor = min(((melhor[0] + dg, melhor[1] + dr) for dg in range(-3, 4) for dr in range(-3, 4)),
+                 key=lambda a: assimetria(*a))
+    if assimetria(*melhor) > 0.8 * assimetria(0, 0):
+        melhor = (0, 0)  # o giro quase não ajuda: só desloca
+    w = np.clip(t, 0, 1)
+    w = w * w * (3 - 2 * w)
+    # O plano de simetria da cabeça fica fora do centro quando o pescoço curva de lado.
+    desvio = np.median(cab @ np.array(rot(0, melhor[1], melhor[0])).T, axis=0)[1]
+    print(f"cabeça endireitada: guinada {melhor[0]}°, rolagem {melhor[1]}°, desvio lateral {desvio:.2f}")
+    Q = girar(P - pivo, melhor[0] * w, melhor[1] * w)
+    Q[:, 1] -= desvio * w
+    return Q + pivo
+
+
+def trocar_malha(arm, velha, arquivo, especie):
+    bpy.context.scene.frame_set(1)
+    for pb in arm.pose.bones:
+        pb.matrix_basis = Matrix.Identity(4)
+    ossos = arm.data.bones
+    pe = {k: ossos[v[2]].head_local for k, v in PERNAS.items()}
+    antiga = Marcos(pontos(velha, arm), arestas(velha), (pe["DE"].x + pe["DD"].x) / 2, (pe["TE"].x + pe["TD"].x) / 2)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.ops.import_scene.gltf(filepath=os.path.join(RAIZ, "scripts/modelos/ia", arquivo + ".glb"))
+    nova = next(o for o in bpy.context.selected_objects if o.type == "MESH")
+    # A decimação deixa vértices repetidos, que o calor dos ossos não alcança.
+    bm = bmesh.new()
+    bm.from_mesh(nova.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    # Regulariza os triângulos estreitos do decimador sem encolher a silhueta.
+    for _ in range(7):
+        bm.normal_update()
+        deslocamentos = []
+        for v in bm.verts:
+            media = sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges)
+            d = media - v.co
+            deslocamentos.append(0.55 * (d - 0.86 * d.dot(v.normal) * v.normal))
+        for v, d in zip(bm.verts, deslocamentos):
+            v.co += d
+    bm.to_mesh(nova.data)
+    bm.free()
+    P = pontos(nova, arm)
+    # Alinha o eixo longo com +X, cabeça (o ponto mais alto) para a frente.
+    centro = P[:, :2].mean(axis=0)
+    eixo = np.linalg.eigh(np.cov((P[:, :2] - centro).T))[1][:, -1]
+    if (P[P[:, 2].argmax(), :2] - centro) @ eixo < 0:
+        eixo = -eixo
+    c, s = eixo
+    P[:, :2] = (P[:, :2] - centro) @ np.array([[c, -s], [s, c]])
+    P = nivelar(P)
+    # Mesma altura da cabeça que o modelo antigo, patas no mesmo chão, centrado em Y.
+    def topo_frente(Q):
+        return Q[Q[:, 0] > np.median(Q[:, 0]), 2].max() - Q[:, 2].min()
+    P *= topo_frente(antiga.P) / topo_frente(P)
+    P[:, 2] += antiga.chao - P[:, 2].min()
+    novas = patas(P, antiga.chao, antiga.altura)
+    P[:, 1] -= np.mean([p[1] for p in novas.values()])  # a linha central passa entre as patas
+    meio_antigo = (antiga.ombro_x + antiga.quadril_x) / 2
+    P[:, 0] += meio_antigo - (novas["DE"][0] + novas["DD"][0] + novas["TE"][0] + novas["TD"][0]) / 4
+    novas = patas(P, antiga.chao, antiga.altura)
+    def marcos():
+        return Marcos(P, arestas(nova), (novas["DE"][0] + novas["DD"][0]) / 2, (novas["TE"][0] + novas["TD"][0]) / 2)
+    m = marcos()
+    P = endireitar_cabeca(P, [list(f.vertices) for f in nova.data.polygons], antiga.mapear(ossos["Bone.003"].head_local, m),
+                          antiga.mapear(ossos["Bone.002"].head_local, m))
+    if especie == "cao":
+        # A cauda lateral desloca o eixo principal. Centraliza a ponta do focinho
+        # com uma pequena correção de guinada a partir da base do pescoço.
+        nariz = P[P[:, 0] > P[:, 0].max() - 0.05].mean(axis=0)
+        base = antiga.mapear(ossos["Bone.002"].head_local, m)
+        giro = -math.degrees(math.atan2(nariz[1], nariz[0] - base.x))
+        w = np.clip((P[:, 2] - base.z) / 0.6, 0, 1) * np.clip((P[:, 0] - base.x + 0.6) / 0.8, 0, 1)
+        P = girar(P - np.array(base), giro * w, 0) + np.array(base)
+    m = marcos()
+
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    eixos_z = {b.name: b.z_axis.copy() for b in eb}
+    for b in eb:
+        b.use_connect = False
+    # Alturas das articulações escalam com o vão entre o chão e a barriga.
+    k = (m.barriga - m.chao) / (antiga.barriga - antiga.chao)
+    def altura(z):
+        return m.chao + (z - antiga.chao) * k
+    trilhas = {lado: subir_perna(P, novas[lado], [altura(eb[p].head.z), altura(eb[b].head.z), m.barriga - 0.03 * m.altura], m.altura)
+               for lado, (a, b, p) in PERNAS.items()}
+    for lado, (a, b, p) in PERNAS.items():
+        t, j, topo = trilhas[lado]
+        # Ombros e quadris ficam simétricos: as duas pernas saem da mesma cintura.
+        par = trilhas[lado[0] + ("D" if lado[1] == "E" else "E")][2]
+        ombro = Vector(((topo.x + par.x) / 2, math.copysign((abs(topo.y) + abs(par.y)) / 2, topo.y), altura(eb[a].head.z)))
+        pe_vetor = (eb[p].tail - eb[p].head) * k
+        eb[a].head, eb[a].tail = ombro, j
+        eb[b].head, eb[b].tail = j, t
+        eb[p].head, eb[p].tail = t, t + pe_vetor
+        ik = {"DE": "IKFrontLeft", "DD": "IKFrontRight", "TE": "IKBackLeft", "TD": "IKBackRight"}[lado]
+        eb[ik].head, eb[ik].tail = t, t + pe_vetor
+    cadeia = cauda(m)
+    # Olho: o ponto do rosto visto de frente no afastamento e na altura medidos.
+    afastamento, altura_olho, largura = OLHO_IA[especie]
+    superficie = BVHTree.FromPolygons(P.tolist(), [list(f.vertices) for f in nova.data.polygons])
+    nuca_x = antiga.mapear(ossos[CORPO["cabeca"]].head_local, m).x
+    centro = superficie.ray_cast(Vector((m.focinho + 1, afastamento, altura_olho)), Vector((-1, 0, 0)))[0]
+    ponta = Vector(P[P[:, 0] > m.focinho - 0.01 * m.altura].mean(axis=0))
+    face = {"centro": centro, "escala": largura / OLHO_QUATERNIUS[especie][1], "nariz": (ponta, float(0.1 * (m.focinho - nuca_x)))}
+    for n in CORPO.values():
+        eb[n].head, eb[n].tail = antiga.mapear(eb[n].head, m), antiga.mapear(eb[n].tail, m)
+    for n, h, t in zip(CAUDA, cadeia, cadeia[1:]):
+        eb[n].head, eb[n].tail = h, t
+    for b in eb:
+        if b.name.endswith("_end"):
+            pai = b.parent
+            b.head, b.tail = pai.tail, pai.tail + (pai.tail - pai.head).normalized() * b.length * k
+        b.align_roll(eixos_z[b.name])
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    material = velha.data.materials[0]
+    nome = velha.name
+    bpy.data.objects.remove(velha)
+    nova.data.vertices.foreach_set("co", P.ravel())
+    nova.data.update()
+    nova.data.materials.clear()
+    nova.data.materials.append(material)
+    nova.name = nova.data.name = nome
+    nova.parent = None
+    nova.matrix_world = arm.matrix_world
+    for b in ossos:
+        b.use_deform = not (b.name.startswith("IK") or b.name.endswith("_end"))
+    bpy.ops.object.select_all(action="DESELECT")
+    nova.select_set(True)
+    arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+    sem_peso = sum(1 for v in nova.data.vertices if not v.groups)
+    assert sem_peso == 0, f"{arquivo}: {sem_peso} vértices sem peso (o calor dos ossos falhou)"
+    # O descanso agora é a pose da própria malha: o Idle do Quaternius não se aplica mais.
+    for a in list(bpy.data.actions):
+        bpy.data.actions.remove(a)
+    bpy.data.actions.new("Idle").use_fake_user = True
+    arm.animation_data_create()
+    return nova, face
+
+
 # ---------- principal ----------
 for especie, arquivo in (("cao", "Dog"), ("gato", "Cat")):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -629,10 +943,10 @@ for especie, arquivo in (("cao", "Dog"), ("gato", "Cat")):
     for a in bpy.data.actions:
         a.name = a.name.split("|")[-1]
         a.use_fake_user = True
-    suavizar(mesh)
-    suavizar_dobras(mesh, arm, 4)
-    rosto(mesh, arm, especie)
-    rig = Rig(arm, mesh, especie == "gato")
+    mesh, face = trocar_malha(arm, mesh, arquivo, especie)
+    suavizar_dobras(mesh, arm, 15)
+    rosto(mesh, arm, especie, **face)
+    rig = Rig(arm, mesh)
     for action in list(bpy.data.actions):
         bpy.data.actions.remove(action)
     clipes = comportamentos(especie)

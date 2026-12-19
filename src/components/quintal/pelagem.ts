@@ -95,8 +95,6 @@ export function prepararPelo(raiz: THREE.Object3D) {
       if (!normais.has(id)) normais.set(id, new THREE.Vector3());
       normais.get(id)!.add(normal);
       posicao.applyMatrix4(local);
-      // Mesmo plano central usado para o focinho no Blender.
-      if (armadura.name === "DogArmature") posicao.z += 0.0206;
       pelo.setXYZ(i, posicao.x, posicao.y, posicao.z);
       for (let k = 0; k < 4; k++) {
         const parte = partes[skinIndex.getComponent(i, k)];

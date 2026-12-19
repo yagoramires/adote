@@ -113,25 +113,32 @@ vec3 pelagem() {
   float h = y + bordaPelo;
   float lado = z + 0.45*bordaPelo;
   float comprimento = x + 0.96*bordaPelo;
-  float linha = uGato ? 1.68 : 1.52;
-  float barriga = corpo * (1.0 - smoothstep(linha-0.21, linha+0.2, h));
-  float peito = smoothstep(0.33,1.09,comprimento) * (1.0-smoothstep(2.22,2.66,h))
-              * (1.0-smoothstep(0.32,0.53,lado+0.13*(h-1.4))) * (1.0-pernas);
-  float gola = smoothstep(1.16,1.61,comprimento) * (1.0-smoothstep(0.10,0.34,lado))
-             * (1.0-smoothstep(2.63,2.97,h));
-  float meias = pernas * (1.0-smoothstep(0.26,0.42,h + n*0.2 + 0.09*sin(s+4.0*x+p.z*3.0)));
+  // Caudas em repouso quase horizontais. A do cão dobra para a esquerda.
+  float rabo = uGato ? -x-2.05 : 0.55*(-x-1.70) - 0.84*(p.z+0.35);
+  float pontaCauda = smoothstep(uGato ? 0.96 : 0.66, uGato ? 1.12 : 0.82, rabo + bordaPelo);
+  float linha = uGato ? 1.27 : 1.39;
+  float barriga = corpo * (1.0 - smoothstep(linha-0.20, linha+0.22, h));
+  float ombro = uGato ? 0.57 : 0.92;
+  float peito = smoothstep(ombro-0.38,ombro+0.34,comprimento) * (1.0-smoothstep(2.08,2.48,h))
+              * (1.0-smoothstep(0.30,0.54,lado+0.12*(h-linha))) * (1.0-pernas);
+  float gola = smoothstep(ombro+0.12,ombro+0.58,comprimento) * (1.0-smoothstep(0.13,0.36,lado))
+             * (1.0-smoothstep(uGato ? 2.19 : 2.42,uGato ? 2.51 : 2.75,h));
+  float meias = pernas * (1.0-smoothstep(0.21,0.39,h + n*0.16 + 0.08*sin(s+4.0*x+p.z*3.0)));
 
-  // Referenciais dos olhos e do nariz, em unidades da armadura.
-  vec2 olho = uGato ? vec2(0.242,2.875) : vec2(0.218,3.265);
+  // Centros das órbitas de OLHO_IA em scripts/pets.py.
+  vec2 olho = uGato ? vec2(0.28,2.78) : vec2(0.21,3.15);
   vec2 face = vec2(z,h);
-  float frente = smoothstep(uGato ? 2.29 : 1.85, uGato ? 2.65 : 2.18,x);
-  float orelha = cabeca * (uGato ? smoothstep(3.04,3.24,h) : smoothstep(0.31,0.54,z));
-  float queixo = frente * (1.0-smoothstep(olho.y-0.38,olho.y-0.11,h));
-  float focinho = max(queixo, frente * elipse(face, vec2(0.0,olho.y-0.24), vec2(0.30,0.245)));
+  float frente = smoothstep(uGato ? 1.29 : 1.73, uGato ? 1.61 : 2.10,x);
+  // As orelhas dividem o peso entre crânio e pescoço. Use a posição
+  // de repouso para colorir a ponta inteira, mesmo com a cabeça virada.
+  float orelha = uGato ? smoothstep(3.00,3.20,h)*smoothstep(0.19,0.37,z)
+                       : smoothstep(0.36,0.54,z)*smoothstep(2.99,3.22,h);
+  float queixo = frente * (1.0-smoothstep(olho.y-0.32,olho.y-0.10,h));
+  float focinho = max(queixo, frente * elipse(face, vec2(0.0,olho.y-0.23), vec2(0.29,0.22)));
   float faixa = frente * (1.0-smoothstep(0.038,0.095,z + 0.47*bordaPelo + 0.075*sin(6.0*(y-olho.y))));
-  float sobrancelha = frente * elipse(face, olho+vec2(0.0,0.125), vec2(0.112,0.064));
+  float sobrancelha = frente * elipse(face, olho+vec2(0.0,0.13), vec2(0.106,0.055));
   float branco = max(max(peito,barriga),max(gola,max(meias,focinho)));
-  float dorso = smoothstep(linha, linha+0.86,h) * corpo;
+  float dorso = smoothstep(linha, linha+0.91,h) * corpo;
   vec3 cor = uCor0;
 
   if (uPadrao == ${PADRAO.solido}) {
@@ -144,9 +151,9 @@ vec3 pelagem() {
       // Máscara cinza, testa recortada e bochechas claras.
       float bochecha = frente * smoothstep(0.065,0.21,z) * (1.0-smoothstep(olho.y,olho.y+0.11,h));
       babador = max(babador,max(bochecha,faixa));
-      babador = max(babador,pernas*(1.0-smoothstep(0.75,1.06,h)));
+      babador = max(babador,pernas*(1.0-smoothstep(0.64,0.94,h)));
     }
-    cor = mix(uCor0,uCor1,0.54*dorso + 0.65*orelha);
+    cor = mix(uCor0,uCor1,max(0.54*dorso,0.65*orelha));
     cor = mix(cor,uCor2,smoothstep(0.24,0.76,babador + fibra*0.11));
   } else if (uPadrao == ${PADRAO.tigrado}) {
     // Listras curvas que nascem no dorso, se afinam e quebram antes da barriga.
@@ -159,15 +166,15 @@ vec3 pelagem() {
     float listras = smoothstep(0.08,1.0,marca + 0.6*(ponta-1.0))*ponta;
     float anel = smoothstep(-0.33,0.64,cos(18.3*h + 1.45*n + x*2.2 + 0.63*sin(6.4*y+s)));
     listras = mix(listras,anel * smoothstep(0.26,1.05,h)*0.75,pernas);
-    listras = mix(listras,max(anel,smoothstep(4.05,4.26,y)),cauda);
+    listras = mix(listras,max(pontaCauda, smoothstep(-0.25,0.58,cos(20.0*rabo + 1.45*n + fino))),cauda);
     if (uGato) {
-      float testa = abs(z - 0.07 - 0.095*sin(8.0*(y-3.0)) + 0.22*bordaPelo);
-      float m = (1.0-smoothstep(0.014,0.049,testa)) * smoothstep(2.91,3.07,y);
-      m = max(m,smoothstep(3.02,3.16,h)*(1.0-smoothstep(0.01,0.045,abs(lado-0.04))));
-      float bochecha = smoothstep(0.04,0.19,z-0.17) * (1.0-smoothstep(2.77,2.89,y));
+      float testa = abs(z - 0.07 - 0.095*sin(8.0*(y-olho.y-0.10)) + 0.22*bordaPelo);
+      float m = (1.0-smoothstep(0.014,0.049,testa)) * smoothstep(olho.y+0.04,olho.y+0.18,y);
+      m = max(m,smoothstep(olho.y+0.13,olho.y+0.28,h)*(1.0-smoothstep(0.01,0.045,abs(lado-0.04))));
+      float bochecha = smoothstep(0.04,0.19,z-0.17) * (1.0-smoothstep(olho.y-0.13,olho.y,y));
       float risco = smoothstep(0.1,0.75,cos(36.0*(y+0.32*x+0.24*bordaPelo)));
       listras = mix(listras,max(m,bochecha*risco),cabeca);
-      listras = max(listras,0.80*corpo*smoothstep(2.42,2.72,h)*(1.0-smoothstep(0.06,0.18,z)));
+      listras = max(listras,0.80*corpo*smoothstep(2.15,2.43,h)*(1.0-smoothstep(0.06,0.18,z)));
     } else {
       float mechas = onda*1.62 - y*6.7 + fino*3.1;
       float rajado = smoothstep(-0.4,1.1,cos(mechas) + 0.48*sin(mechas*1.8) + 2.2*falha + fibra*1.2);
@@ -177,19 +184,19 @@ vec3 pelagem() {
     cor = mix(uCor0,uCor1,clamp(listras*0.93+orelha*0.42,0.0,1.0));
     cor = mix(cor,uCor2,max(max(barriga,peito)*0.85, uGato ? max(meias,max(focinho,0.7*sobrancelha)) : 0.3*queixo));
   } else if (uPadrao == ${PADRAO.pontas}) {
-    float mascara = frente * elipse(face,vec2(0.0,2.70),vec2(0.49,0.51));
-    float extremidades = max(max(orelha,mascara),max(cauda,pernas*(1.0-smoothstep(0.48,1.49,h))));
+    float mascara = frente * elipse(face,vec2(0.0,olho.y-0.12),vec2(0.56,0.52));
+    float extremidades = max(max(orelha,mascara),max(cauda,pernas*(1.0-smoothstep(0.38,1.18,h))));
     cor = mix(uCor0,uCor2,0.43*dorso + 0.52*extremidades);
     cor = mix(cor,uCor1,smoothstep(0.1,1.0,extremidades));
   } else if (uPadrao == ${PADRAO.malhado}) {
     // Pintas de dois tamanhos, com contorno irregular e menos densidade nas patas.
     float manchas = ruido(p*3.65 + s) + 0.32*ruido(p*6.8-s) + 0.17*fino;
     float pinta = smoothstep(0.138,0.202,manchas + 0.08*fibra - 0.11*pernas);
-    float tapaOlho = elipse(vec2(p.z,h),vec2(0.23,olho.y),vec2(0.23,0.27))*frente;
+    float tapaOlho = elipse(vec2(p.z,h),olho,vec2(0.23,0.27))*frente;
     cor = mix(cor,uCor1,max(orelha,max(tapaOlho,pinta*(1.0-focinho))));
   } else if (uPadrao == ${PADRAO.sela}) {
-    float botas = pernas * (1.0-smoothstep(0.66,1.48,h + 0.35*n));
-    float flanco = (1.0-smoothstep(1.18,1.78,h+0.12*sin(3.4*x))) * (1.0-cauda);
+    float botas = pernas * (1.0-smoothstep(0.51,1.27,h + 0.35*n));
+    float flanco = (1.0-smoothstep(linha-0.22,linha+0.29,h+0.12*sin(3.4*x))) * (1.0-cauda);
     float canela = max(max(botas,flanco),max(peito*0.79,sobrancelha));
     canela = max(canela,focinho);
     cor = mix(uCor0,uCor1,smoothstep(0.12,0.86,canela + fibra*0.12));
@@ -197,17 +204,17 @@ vec3 pelagem() {
   } else if (uPadrao == ${PADRAO.tricolor}) {
     float bloco = ruido(p*1.29+s) + 0.24*fino + 0.12*fibra;
     float preto = smoothstep(-0.06,0.04,bloco);
-    float sela = smoothstep(1.47,1.82,h+0.48*n+0.11*sin(3.2*x)) * (1.0-smoothstep(0.51,1.37,comprimento+0.55*n));
+    float sela = smoothstep(linha-0.02,linha+0.35,h+0.48*n+0.11*sin(3.2*x)) * (1.0-smoothstep(ombro-0.52,ombro+0.35,comprimento+0.55*n));
     float malha = smoothstep(0.01,0.13,ruido(p*1.43+24.0-s)+0.26*n+0.075*fibra);
-    float limpo = max(branco,max(faixa,pernas*(1.0-smoothstep(0.57,1.10,h))));
+    float limpo = max(branco,max(faixa,pernas*(1.0-smoothstep(0.48,0.98,h))));
     cor = mix(uCor0,uCor1,uGato ? preto : max(sela,preto*max(orelha,cauda)));
     if (uGato) limpo = max(limpo,malha*(1.0-max(cabeca,cauda)));
-    else limpo = max(limpo,cauda*smoothstep(2.67,3.03,h));
+    else limpo = max(limpo,cauda*pontaCauda);
     cor = mix(cor,uCor2,smoothstep(0.31,0.64,limpo));
   }
 
   // Folículos em duas fileiras nas laterais do focinho.
-  vec2 centro = uGato ? vec2(3.03,2.61) : vec2(2.61,2.986);
+  vec2 centro = uGato ? vec2(1.76,2.54) : vec2(2.46,2.82);
   vec2 f = (p.xy-centro) / (uGato ? vec2(0.065,0.06) : vec2(0.086,0.069));
   f.x += f.y*0.42;
   float pontos = 1.0-smoothstep(0.08,0.22,length(fract(f+0.5)-0.5));
