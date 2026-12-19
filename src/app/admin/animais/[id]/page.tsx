@@ -48,6 +48,9 @@ export default function AnimalPage() {
   const [enviando, setEnviando] = useState(0);
   const [salvando, setSalvando] = useState(false);
   const removidas = useRef<string[]>([]);
+  // Sem o plano Blaze não existe Storage: aí as fotos entram por link
+  const [modoFoto, setModoFoto] = useState<"arquivo" | "link">("arquivo");
+  const [link, setLink] = useState("");
 
   useEffect(() => {
     if (novo) return;
@@ -96,6 +99,13 @@ export default function AnimalPage() {
     }
   }
 
+  function adicionarLink() {
+    const url = linkDeImagem(link);
+    if (!url) return void toast.error("Cole o link da imagem, começando com https://");
+    set("fotos", [...a!.fotos, { url, og: url }]);
+    setLink("");
+  }
+
   function removerFoto(i: number) {
     const f = a!.fotos[i];
     removidas.current.push(f.url, f.og);
@@ -118,8 +128,11 @@ export default function AnimalPage() {
       fivFelv: a!.especie === "gato" && a!.fivFelv,
       cidade: lar ? "" : a!.cidade.trim(),
       bairro: lar ? "" : a!.bairro.trim(),
+      fotoFinalFeliz: a!.fotoFinalFeliz?.trim() || null,
     };
     if (!dados.nome) return void toast.error("Dê um nome ao animal.");
+    if (dados.fotoFinalFeliz && !linkDeImagem(dados.fotoFinalFeliz))
+      return void toast.error("O link da foto no novo lar precisa começar com https://");
     if (!lar && (!dados.cidade || !dados.bairro))
       return void toast.error("Sem lar escolhido, preencha a cidade e o bairro onde o animal está.");
     if (dados.status !== "pausado" && dados.fotos.length === 0)
@@ -214,6 +227,12 @@ export default function AnimalPage() {
         <p className="-mt-2 text-sm text-muted-foreground">
           Até {MAX_FOTOS}. A primeira é a capa e vira a prévia quando o link for compartilhado.
         </p>
+        <Escolha
+          rotulo="Como adicionar"
+          opcoes={{ arquivo: "Enviar arquivo", link: "Colar link" }}
+          valor={modoFoto}
+          onChange={setModoFoto}
+        />
         <ul className="grid grid-cols-3 gap-3">
           {a.fotos.map((f, i) => (
             <li key={f.url} className="group relative aspect-square overflow-hidden rounded-xl bg-menta">
@@ -234,7 +253,7 @@ export default function AnimalPage() {
               </div>
             </li>
           ))}
-          {a.fotos.length < MAX_FOTOS && (
+          {a.fotos.length < MAX_FOTOS && modoFoto === "arquivo" && (
             <li>
               <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-input text-center text-sm font-semibold text-muted-foreground transition-colors focus-within:ring-3 focus-within:ring-ring/50 hover:border-folha hover:text-folha-escura">
                 <Camera weight="duotone" className="size-8" />
@@ -253,6 +272,26 @@ export default function AnimalPage() {
             </li>
           )}
         </ul>
+        {a.fotos.length < MAX_FOTOS && modoFoto === "link" && (
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              adicionarLink();
+            }}
+          >
+            <Input
+              type="url"
+              aria-label="Link da foto"
+              placeholder="https://…"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+            />
+            <Button type="submit" variant="outline">
+              Adicionar
+            </Button>
+          </form>
+        )}
       </Bloco>
 
       <Bloco titulo="Onde está e quem atende">
@@ -331,13 +370,23 @@ export default function AnimalPage() {
                 // eslint-disable-next-line @next/next/no-img-element -- foto já comprimida no upload
                 <img src={a.fotoFinalFeliz} alt={`${a.nome} no novo lar`} className="size-24 rounded-xl object-cover" />
               )}
-              <Input
-                id="final-feliz"
-                type="file"
-                accept="image/*"
-                className="pt-2.5"
-                onChange={(e) => trocarFinalFeliz(e.target.files?.[0])}
-              />
+              {modoFoto === "link" ? (
+                <Input
+                  id="final-feliz"
+                  type="url"
+                  placeholder="https://…"
+                  value={a.fotoFinalFeliz ?? ""}
+                  onChange={(e) => set("fotoFinalFeliz", e.target.value)}
+                />
+              ) : (
+                <Input
+                  id="final-feliz"
+                  type="file"
+                  accept="image/*"
+                  className="pt-2.5"
+                  onChange={(e) => trocarFinalFeliz(e.target.files?.[0])}
+                />
+              )}
             </div>
           </Campo>
         )}
@@ -353,6 +402,16 @@ export default function AnimalPage() {
       </div>
     </div>
   );
+}
+
+/** Link de imagem colado à mão: só http(s), para não gravar `javascript:` e afins. */
+function linkDeImagem(texto: string) {
+  try {
+    const u = new URL(texto.trim());
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
+  } catch {
+    return null;
+  }
 }
 
 function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode }) {
