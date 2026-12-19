@@ -58,10 +58,10 @@ export async function enviarFotoSimples(animalId: string, arquivo: File) {
   return subir(`animais/${animalId}/${crypto.randomUUID()}.${foto.type === "image/webp" ? "webp" : "jpg"}`, foto);
 }
 
-/** Apaga do Storage; ignora arquivo que já não existe. */
+/** Apaga do Storage; ignora arquivo que já não existe e links de fora (colados à mão). */
 export async function apagarArquivos(urls: string[]) {
   await Promise.all(
-    urls.map((u) =>
+    urls.filter((u) => new URL(u).hostname === "firebasestorage.googleapis.com").map((u) =>
       deleteObject(ref(storage, u)).catch((e) => {
         if (e?.code !== "storage/object-not-found") throw e;
       }),

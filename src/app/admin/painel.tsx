@@ -58,7 +58,9 @@ export function Painel({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-8 gap-y-3 border-b-[1.5px] border-foreground px-6 pt-8 pb-4">
-        <Marca />
+        <Link href="/" aria-label="Adote, página inicial" className="rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+          <Marca />
+        </Link>
         {pronto && (
           <Suspense>
             <Abas />
