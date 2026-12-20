@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Especie } from "@/lib/tipos";
+import type { Acao } from "./comportamento.ts";
 import { OLHOS, fecharOlhos } from "./olhos.ts";
 import { PADRAO, PELAGEM_GLSL, texturaDeFios } from "./pelos.ts";
 
@@ -66,7 +67,10 @@ export const pelagemDe = (especie: Especie, slug: string, cadastro?: string) =>
 
 const CAUDA = new Set(["Bone004", "Bone005", "Bone006", "Bone007"]);
 const COXAS = new Set(["Bone008", "Bone011", "Bone014", "Bone017"]);
-const PATAS = new Set(["Bone009", "Bone010", "Bone012", "Bone013", "Bone015", "Bone016", "Bone018", "Bone019"]);
+const PATAS = new Set([
+  "Bone009", "TarsoE", "Bone010", "Bone012", "TarsoD", "Bone013",
+  "Bone015", "CarpoD", "Bone016", "Bone018", "CarpoE", "Bone019",
+]);
 
 // A malha é compartilhada entre clones. Trabalhamos na pose de repouso da
 // armadura (X para o focinho, Y para cima), para as marcas seguirem a pele.
@@ -150,8 +154,8 @@ export function materialPelagem(pelagem: Pelagem, semente: number, especie: Espe
   m.customProgramCacheKey = () => "pelagem";
   return {
     material: m,
-    atualizarOlhos(tempo: number, deitado?: number) {
-      uniforms.uFechar.value = fecharOlhos(tempo, semente, deitado);
+    atualizarOlhos(tempo: number, acao: Acao, tempoDoClipe: number) {
+      uniforms.uFechar.value = fecharOlhos(tempo, semente, acao, tempoDoClipe, gato);
     },
   };
 }

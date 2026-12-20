@@ -16,8 +16,8 @@ const MODELOS = {
 };
 export type Marcha = "Walking" | "Trote" | "Correr";
 const PASSOS: Record<Especie, Record<Marcha, number>> = {
-  cao: { Walking: 2.85, Trote: 4.0, Correr: 5.1 },
-  gato: { Walking: 2.65, Trote: 3.8, Correr: 4.9 },
+  cao: { Walking: 2.85, Trote: 4.45, Correr: 7.15 },
+  gato: { Walking: 2.6, Trote: 4.15, Correr: 6.85 },
 };
 
 // m/s no porte M. Os pets passeiam na clareira; o avatar trota e corre com Shift.

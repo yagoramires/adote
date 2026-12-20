@@ -3,13 +3,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { Marca } from "@/components/marca";
 import { cn } from "@/lib/utils";
+import retratoCao from "../../../public/ambiente/companheiro-cao.webp";
+import retratoGato from "../../../public/ambiente/companheiro-gato.webp";
+import praia from "../../../public/ambiente/entrada.webp";
 
 export type Especie = "cao" | "gato";
 
 // Retratos e fundo renderizados do próprio vale.
 const OPCOES = [
-  { especie: "cao", nome: "Cachorro", foto: "/ambiente/companheiro-cao.webp" },
-  { especie: "gato", nome: "Gato", foto: "/ambiente/companheiro-gato.webp" },
+  { especie: "cao", nome: "Cachorro", foto: retratoCao },
+  { especie: "gato", nome: "Gato", foto: retratoGato },
 ] as const;
 
 // A entrada aparece antes do pacote 3D e cobre a cena até o primeiro quadro
@@ -49,7 +52,7 @@ export function Entrada({
       )}
     >
       <Image
-        src="/ambiente/entrada.webp"
+        src={praia}
         alt=""
         fill
         preload
@@ -89,8 +92,7 @@ export function Entrada({
               <Image
                 src={foto}
                 alt=""
-                width={320}
-                height={320}
+                sizes="(min-width: 640px) 128px, 96px"
                 loading="eager"
                 className="size-24 object-contain sm:size-32"
               />

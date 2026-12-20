@@ -55,7 +55,7 @@ export function EscolhaPelagem({ especie, porte, valor, onChange }: {
               p === atual && "border-caramelo bg-[#fdf1df]",
             )}
           >
-            <Image src={miniatura(especie, p)} alt="" width={96} height={96} className="size-16" />
+            <Image src={miniatura(especie, p)} unoptimized alt="" width={96} height={96} className="size-16" />
             {rotulo(p.nome)}
           </button>
         ))}

@@ -45,19 +45,21 @@ const FOCINHO_ROSA = new THREE.MeshStandardMaterial({ color: "#e8a3ae", roughnes
 
 // Comportamentos tocam uma vez e param na última pose; Idle e as marchas repetem.
 const MARCHAS = new Set<string>(["Walking", "Trote", "Correr"]);
+// O galope também tem intervalos em que nenhuma pata toca o terreno.
+const COM_VOO = new Set<string>(["Pular", "Brincar", "Correr"]);
 const TRANSICAO = 0.35;
-function tocar(a: THREE.AnimationAction, unica: boolean, ritmo: number) {
+function tocar(a: THREE.AnimationAction, unica: boolean) {
   a.reset().setLoop(unica ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
   a.clampWhenFinished = unica;
-  a.fadeIn(TRANSICAO).play().setEffectiveTimeScale(ritmo);
+  a.fadeIn(TRANSICAO).play();
 }
 
 type AnimalProps = {
   especie: PetNoMapa["especie"]; porte: PetNoMapa["porte"]; pelagem: Pelagem; acao: Acao;
-  velocidade: number; terreno?: boolean; pressao?: Pressao; fase?: number; semente?: number; aoTerminar?: () => void;
+  velocidade: number; ritmo?: number; terreno?: boolean; pressao?: Pressao; fase?: number; semente?: number; aoTerminar?: () => void;
 };
 
-export function Animal({ especie, porte, pelagem, acao, velocidade, terreno, pressao, fase = 0, semente = 0, aoTerminar }: AnimalProps) {
+export function Animal({ especie, porte, pelagem, acao, velocidade, ritmo = 1, terreno, pressao, fase = 0, semente = 0, aoTerminar }: AnimalProps) {
   // Memorizado: um objeto novo a cada render refaria o efeito abaixo e reiniciaria o clipe.
   const { escala, x, y, passadas } = useMemo(() => medidasPet(especie, porte), [especie, porte]);
   const gltf = useGLTF(ANIMAIS[especie]);
@@ -70,6 +72,9 @@ export function Animal({ especie, porte, pelagem, acao, velocidade, terreno, pre
       if (!m.isMesh) return;
       m.castShadow = true;
       const nome = (m.material as THREE.Material).name;
+      // A esfera de descarte dos detalhes do focinho fica na pose inicial enquanto
+      // a cabeça gira. Mantenha essa parte pequena visível durante o clipe.
+      if (nome === "Pink" || nome === "Nariz" || nome === "Lingua") m.frustumCulled = false;
       if (nome === "Pink") m.material = FOCINHO_ROSA;
       else if (m.geometry.hasAttribute("aPelo")) m.material = pelo;
     });
@@ -78,33 +83,41 @@ export function Animal({ especie, porte, pelagem, acao, velocidade, terreno, pre
   const { actions, mixer } = useAnimations(gltf.animations, copia);
   const apoiar = useMemo(() => criarApoio(copia, terreno ? piso : undefined), [copia, terreno]);
   const misturaAte = useRef(0);
-  const saltoAte = useRef(0);
+  const vooAte = useRef(0);
   const terminar = useRef(aoTerminar);
   useEffect(() => void (terminar.current = aoTerminar), [aoTerminar]);
+  const nome = acao === "Andar" ? "Walking" : acao;
+  const marcha = MARCHAS.has(nome);
   useEffect(() => {
-    const nome = acao === "Andar" ? "Walking" : acao;
     const a = actions[nome];
     if (!a) return;
     misturaAte.current = mixer.time + TRANSICAO;
-    // Um ciclo cobre uma passada. Assim as patas acompanham a velocidade no mapa.
-    const marcha = MARCHAS.has(nome);
-    tocar(a, !marcha && nome !== "Idle", marcha ? velocidade * a.getClip().duration / passadas[nome as Marcha] : nome === "Idle" ? 0.8 + fase * 0.25 : 1);
+    tocar(a, !marcha && nome !== "Idle");
     const fim = (e: { action: THREE.AnimationAction }) => e.action === a && terminar.current?.();
     mixer.addEventListener("finished", fim);
     return () => {
       mixer.removeEventListener("finished", fim);
-      if (nome === "Pular" || nome === "Brincar") saltoAte.current = mixer.time + TRANSICAO;
+      if (COM_VOO.has(nome)) vooAte.current = mixer.time + TRANSICAO;
       a.fadeOut(TRANSICAO);
     };
-  }, [actions, mixer, acao, fase, passadas, velocidade]);
+  }, [actions, mixer, nome, marcha]);
+  // Ajustar o ritmo sem reiniciar o ciclo preserva a pata que já está no chão.
+  useEffect(() => {
+    const a = actions[nome];
+    if (!a) return;
+    const escalaTempo = marcha
+      ? velocidade * a.getClip().duration / passadas[nome as Marcha]
+      : nome === "Idle" ? 0.8 + fase * 0.25 : 1;
+    a.setEffectiveTimeScale(ritmo * escalaTempo);
+  }, [actions, marcha, nome, fase, passadas, velocidade, ritmo]);
   // A pressão segue os ossos dos pés animados no GLB.
   const patas = useMemo(() => pressao
     ? ["Bone019", "Bone016", "Bone010", "Bone013"]
       .map(nome => copia.getObjectByName(nome)).filter(p => p !== undefined)
     : [], [copia, pressao]);
   useFrame((_, dt) => {
-    atualizarOlhos(mixer.time, acao === "Deitar" ? actions.Deitar?.time : undefined);
-    apoiar(mixer.time < misturaAte.current, acao === "Pular" || acao === "Brincar" || mixer.time < saltoAte.current);
+    atualizarOlhos(mixer.time, acao, actions[nome]?.time ?? 0);
+    apoiar(mixer.time < misturaAte.current, COM_VOO.has(acao) || mixer.time < vooAte.current);
     pressao?.atualizar(dt, patas, especie);
   });
 
@@ -461,7 +474,7 @@ function Guia({ falando, falar }: { falando: boolean; falar: () => void }) {
     const aceno = actions.Wave!;
     if (!falando || aceno.isRunning()) return;
     actions.Idle!.fadeOut(TRANSICAO);
-    tocar(aceno, true, 1);
+    tocar(aceno, true);
   }, [actions, falando]);
 
   return (

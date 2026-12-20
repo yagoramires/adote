@@ -126,11 +126,10 @@ vec3 pelagem() {
   float meias = pernas * (1.0-smoothstep(0.21,0.39,h + n*0.16 + 0.08*sin(s+4.0*x+p.z*3.0)));
 
   // Centros das órbitas de OLHO_IA em scripts/pets.py.
-  vec2 olho = uGato ? vec2(0.28,2.78) : vec2(0.21,3.15);
+  vec2 olho = uGato ? vec2(0.25,2.78) : vec2(0.21,3.15);
   vec2 face = vec2(z,h);
   float frente = smoothstep(uGato ? 1.29 : 1.73, uGato ? 1.61 : 2.10,x);
-  // As orelhas dividem o peso entre crânio e pescoço. Use a posição
-  // de repouso para colorir a ponta inteira, mesmo com a cabeça virada.
+  // A cor das orelhas acompanha a posição de repouso.
   float orelha = uGato ? smoothstep(3.00,3.20,h)*smoothstep(0.19,0.37,z)
                        : smoothstep(0.36,0.54,z)*smoothstep(2.99,3.22,h);
   float queixo = frente * (1.0-smoothstep(olho.y-0.32,olho.y-0.10,h));
@@ -212,6 +211,19 @@ vec3 pelagem() {
     else limpo = max(limpo,cauda*pontaCauda);
     cor = mix(cor,uCor2,smoothstep(0.31,0.64,limpo));
   }
+
+  // Sulco entre o nariz e o lábio, acompanhando o volume do focinho.
+  float raio = uGato ? 0.115 : 0.165;
+  float u = z / raio;
+  float labio = (uGato ? 2.49 : 2.74) + raio * (0.15*exp(-8.0*u*u) + 0.11*u*u);
+  float sulco = max(z, max(labio-y, y-(uGato ? 2.60 : 2.89)));
+  float boca = min(abs(y-labio), sulco);
+  float peso = smoothstep(uGato ? 1.60 : 2.14, uGato ? 1.72 : 2.35, x)
+             * (1.0-smoothstep(1.12,1.85,u));
+  float espessura = raio * 0.049;
+  float suavidade = espessura + 0.6*max(pixel.y,pixel.z);
+  float linhaBoca = 1.0-smoothstep(espessura-suavidade,espessura+suavidade,boca);
+  cor = mix(cor,vec3(0.035,0.013,0.009),peso*linhaBoca*0.93);
 
   // Folículos em duas fileiras nas laterais do focinho.
   vec2 centro = uGato ? vec2(1.76,2.54) : vec2(2.46,2.82);
