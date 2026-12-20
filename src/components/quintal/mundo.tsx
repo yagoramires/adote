@@ -24,7 +24,7 @@ import { criarTerreno } from "./gramado";
 import { Natureza } from "./natureza";
 import { Construcoes } from "./construcoes";
 import { BRUMA, COR_SOL, SOL } from "./atmosfera";
-import { GUIA, INICIOS, PORTAS, RAIO, vagasDoCercado, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
+import { GUIA, INICIOS, LONGE_DO_CERCADO, PORTAS, RAIO, vagasDoCercado, orientarNoPiso, piso, pontoDeEncontro } from "./terreno";
 import { PELAGEM_AVATAR, hashTexto, materialPelagem, pelagemDe, prepararPelo, type Pelagem } from "./pelagem";
 import { proximaAcao, pontoNaClareira, sementeira, type Acao } from "./comportamento";
 
@@ -124,7 +124,24 @@ export function Animal({ especie, porte, pelagem, acao, velocidade, ritmo = 1, t
   return <primitive object={copia} scale={escala} position={[x, y, 0]} rotation-y={-Math.PI / 2} />;
 }
 
-type PetNaClareira = PetNoMapa & Posicao & { giro: number };
+// Figurantes não têm card: falam sobre o site num balão.
+type PetNaClareira = PetNoMapa & Posicao & { giro: number; falas?: readonly string[]; vez?: number };
+
+// Cada figurante precisa de um lugar em LONGE_DO_CERCADO (terreno.ts).
+const FIGURANTES: (PetNoMapa & { falas: readonly string[] })[] = [
+  { slug: "figurante-bolota", nome: "Bolota", especie: "cao", porte: "M", foto: null, falas: [
+    "Cada pet do quintal tem um card com a história dele. É só chegar pertinho!",
+    "Gostou de alguém? No card tem o botão para falar com quem cuida dele.",
+  ] },
+  { slug: "figurante-mingau", nome: "Mingau", especie: "gato", porte: "P", foto: null, falas: [
+    "Não dá para adotar agora? Ser lar temporário também salva uma vida.",
+    "As portas das casinhas levam para lar temporário, doações e finais felizes.",
+  ] },
+  { slug: "figurante-pacoca", nome: "Paçoca", especie: "cao", porte: "P", foto: null, falas: [
+    "Eu sou só figurante! Os pets para adoção aparecem aqui e na página Pets.",
+    "Qualquer doação vira ração, vacina e castração para a turma.",
+  ] },
+];
 type Destino = Posicao & { slug?: string };
 
 type BichoProps = {
@@ -153,7 +170,20 @@ function Bicho({ pet, perto, aproximar, aberto, abrir, vizinhos, avatar, escolhi
     else saida.current = setTimeout(() => setSobre(false), 350);
     document.body.style.cursor = sim ? "pointer" : "";
   };
-  const estado = useRef({ x: pet.x, z: pet.z, giro: pet.giro, alvo: null as Posicao | null, ate: 1 + sorte() * 4, anterior: "Idle" as Acao, relogio: 0, perto });
+  const estado = useRef({ x: pet.x, z: pet.z, giro: pet.giro, alvo: null as Posicao | null, ate: 1 + sorte() * 4, anterior: "Idle" as Acao, relogio: 0, perto, ouve: false });
+  // Figurantes falam um de cada vez (6 s cada), trocando de frase a cada rodada.
+  const [fala, setFala] = useState<number | null>(null);
+  const [ouvindo, setOuvindo] = useState(false);
+  useEffect(() => {
+    const { falas, vez } = pet;
+    if (!falas || vez === undefined) return;
+    const t = setInterval(() => {
+      const agora = performance.now(), turno = Math.floor(agora / 7000);
+      const minha = turno % FIGURANTES.length === vez && agora % 7000 < 6000;
+      setFala(minha ? Math.floor(turno / FIGURANTES.length) % falas.length : null);
+    }, 250);
+    return () => clearInterval(t);
+  }, [pet]);
 
   const escolher = () => {
     const e = estado.current;
@@ -174,6 +204,9 @@ function Bicho({ pet, perto, aproximar, aberto, abrir, vizinhos, avatar, escolhi
       if (visita && e.alvo) escolher();
     }
     const visitante = avatar.current!.position;
+    // Balões só para quem está por perto, para não poluir a tela com a ilha inteira.
+    const ouve = !!pet.falas && Math.hypot(visitante.x - e.x, visitante.z - e.z) < 14;
+    if (ouve !== e.ouve) setOuvindo((e.ouve = ouve));
     if (e.alvo) {
       const dx = e.alvo.x - e.x, dz = e.alvo.z - e.z, d = Math.hypot(dx, dz);
       const ang = Math.atan2(dx, dz);
@@ -209,7 +242,15 @@ function Bicho({ pet, perto, aproximar, aberto, abrir, vizinhos, avatar, escolhi
       </mesh>
       <Animal terreno especie={pet.especie} porte={pet.porte} pelagem={pelagemDe(pet.especie, pet.slug, pet.animal?.pelagem)} semente={semente}
         acao={acao} velocidade={velocidade} fase={(pet.x * 0.37) % 1.6} aoTerminar={escolher} />
-      {(perto || sobre) && (
+      {pet.falas ? (
+        ouvindo && fala !== null && (
+          <Html position={[0, altura + 0.15, 0]} zIndexRange={[10, 0]}>
+            <p className="relative w-max max-w-52 -translate-x-1/2 -translate-y-full rounded-2xl border-[3px] border-folha-escura bg-white px-3 py-2 text-sm leading-snug text-folha-escura shadow-md select-none after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-x-8 after:border-t-8 after:border-x-transparent after:border-t-folha-escura">
+              <strong className="font-heading">{pet.nome}:</strong> {pet.falas[fala]}
+            </p>
+          </Html>
+        )
+      ) : (perto || sobre) && (
         // O quadro fica em pé sobre o pet, apoiado pela base.
         <Html position={[0, altura + 0.15, 0]} zIndexRange={[10, 0]}>
           <div className="-translate-x-1/2 -translate-y-full" onPointerEnter={() => mostrar(true)} onPointerLeave={() => mostrar(false)}>
@@ -517,11 +558,17 @@ export default function Mundo({ pets, especie = "cao", vista = "trilha", aoProgr
   const [x, z] = INICIOS[vista];
   const inicio: [number, number, number] = [x, piso(x, z), z];
   const noMapa = useMemo(() => {
-    const vagas = vagasDoCercado(pets.length);
-    return pets.map((pet, i) => {
+    const vagas = vagasDoCercado(pets.length || FIGURANTES.length);
+    const reais: PetNaClareira[] = pets.map((pet, i) => {
       const [x, z, giro] = vagas[i];
       return { ...pet, x, z, giro };
     });
+    // Sem pets de verdade, os figurantes ocupam o cercado; com eles, passeiam longe.
+    const figurantes = FIGURANTES.map((f, i) => {
+      const [x, z, giro] = pets.length ? LONGE_DO_CERCADO[i] : vagas[i];
+      return { ...f, x, z, giro, vez: i };
+    });
+    return [...reais, ...figurantes];
   }, [pets]);
   const alvoRef = useRef<Destino | null>(null);
   const joystick = useRef({ x: 0, y: 0 });

@@ -1,5 +1,5 @@
 import type { Posicao } from "./colisao.ts";
-import { CERCADO } from "./terreno.ts";
+import { andavel, CERCADO } from "./terreno.ts";
 import { OBSTACULOS } from "./vila.ts";
 
 // Clipes de scripts/pets.py. "Andar" usa Walking até um ponto da clareira.
@@ -29,12 +29,15 @@ export function proximaAcao(especie: "cao" | "gato", perto: boolean, anterior: A
 
 // Cada animal explora a vizinhança da sua vaga, sem se afastar da entrada.
 export function pontoNaClareira(sorte: () => number, vaga: Posicao, outros: Posicao[]) {
+  const noCercado = Math.abs(vaga.x) < CERCADO.lado && vaga.z > CERCADO.fundo && vaga.z < CERCADO.frente;
   for (let i = 0; i < 12; i++) {
     const angulo = sorte() * Math.PI * 2, raio = 0.4 + sorte() * 0.7;
     const x = vaga.x + Math.sin(angulo) * raio, z = vaga.z + Math.cos(angulo) * raio;
     // Reserve a entrada e o corredor até o celeiro mesmo com os portões abertos.
-    if (Math.abs(x) < 1.45 || Math.abs(x) > CERCADO.lado - 1 ||
-        z < CERCADO.fundo + 1 || z > CERCADO.frente - 1) continue;
+    if (noCercado && (Math.abs(x) < 1.45 || Math.abs(x) > CERCADO.lado - 1 ||
+        z < CERCADO.fundo + 1 || z > CERCADO.frente - 1)) continue;
+    // Fora do cercado (figurantes), só não pise na praia.
+    if (!noCercado && !andavel(x, z)) continue;
     if (OBSTACULOS.some(o => Math.hypot(o.x - x, o.z - z) < o.raio + 0.7)) continue;
     if (outros.every(o => Math.hypot(o.x - x, o.z - z) >= 1.2)) return { x, z };
   }

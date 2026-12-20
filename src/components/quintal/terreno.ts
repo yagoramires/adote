@@ -140,6 +140,12 @@ export function vagasDoCercado(total: number) {
   return vagas;
 }
 
+// Com pets de verdade no cercado, os figurantes passeiam fora dele, perto da chegada,
+// virados para a trilha. Pontos com ao menos 2,5 m livres de árvores e rochas.
+export const LONGE_DO_CERCADO = ([[-7, 13.5], [6.5, 14.5], [15.5, 7.5]] as const).map(
+  ([x, z]) => [x, z, Math.atan2(INICIOS.trilha[0] - x, INICIOS.trilha[1] - z)] as const,
+);
+
 export function pontoDeEncontro(x: number, z: number, giro: number) {
   return [x + Math.sin(giro) * 1.4, z + Math.cos(giro) * 1.4] as const;
 }
